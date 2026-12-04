@@ -3,6 +3,7 @@ Output
 .vs
 .vscode
 compile_commands.json
+__pycache__/
 *.opensdf
 *.sdf
 *.suo

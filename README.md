@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square)](LICENSE)
 [![Release: BETAv0.1](https://img.shields.io/badge/Release-BETAv0.1-e8a33d?style=flat-square)](https://github.com/Parad0x141/oddly/releases)
 [![Status: beta](https://img.shields.io/badge/Status-beta-orange?style=flat-square)](https://github.com/Parad0x141/oddly)
-[![Tests: none (yet)](https://img.shields.io/badge/Tests-none%20(yet)-lightgrey?style=flat-square)](https://github.com/Parad0x141/oddly)
+[![Tests: python + loader](https://img.shields.io/badge/Tests-python%20%2B%20loader-2ea44f?style=flat-square)](https://github.com/Parad0x141/oddly/tree/master/tools)
 
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=c%2B%2B&logoColor=white)](https://isocpp.org)
 [![Emscripten](https://img.shields.io/badge/Emscripten-latest-3C3C3C?style=flat-square)](https://emscripten.org)

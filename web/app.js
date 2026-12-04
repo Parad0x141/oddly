@@ -1,0 +1,980 @@
+// Copyright (c) 2026 Cyril Bouvier (parad0x141)
+// SPDX-License-Identifier: MIT
+// Oddly loader: game file staging (folder, .ISO or server cache),
+// UI, canvas guard and display filters.
+    // ============================================================
+    //  status
+    // ============================================================
+    var statusEl = document.getElementById('status');
+    var btnFetch = document.getElementById('btnFetch');
+    var btnPick = document.getElementById('btnPick');
+    var btnPlay = document.getElementById('btnPlay');
+    var btnClear = document.getElementById('btnClearCache');
+    var fileInput = document.getElementById('fileInput');
+
+    function setStatus(t, cls) {
+      statusEl.textContent = t;
+      statusEl.className = cls || '';
+      console.log('[status]', t);
+    }
+
+    // ============================================================
+    //  progress bar
+    // ============================================================
+    var progressWrap = document.getElementById('progressWrap');
+    var progressFill = document.getElementById('progressFill');
+    var progressText = document.getElementById('progressText');
+
+    function showProgress(text) {
+      progressWrap.style.display = 'flex';
+      progressText.textContent = text;
+    }
+    function setProgress(done, total, text) {
+      var pct = total > 0 ? (done / total * 100) : 0;
+      progressFill.style.width = pct.toFixed(1) + '%';
+      progressText.textContent =
+        (text ? text + ' — ' : '') +
+        (done / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB (' + pct.toFixed(0) + '%)';
+    }
+    function hideProgress() { progressWrap.style.display = 'none'; }
+
+    // ============================================================
+    //  log buffer + detached console window
+    // ============================================================
+    var MAX_LINES = 5000;
+    var logLines = [];
+    var sentIdx = 0;
+
+    function log(t) {
+      logLines.push(t);
+      if (logLines.length > MAX_LINES) {
+        var drop = logLines.length - MAX_LINES;
+        logLines.splice(0, drop);
+        sentIdx = Math.max(0, sentIdx - drop);
+      }
+      console.log('[relive]', t);
+    }
+
+    var consoleWin = null;
+    var btnConsole = document.getElementById('btnConsole');
+    var ovConsoleBtn = document.getElementById('ovConsole');
+    var ovFsBtn = document.getElementById('ovFs');
+
+    var CONSOLE_HTML =
+      '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+      '<title>R.E.L.I.V.E. — console</title><style>' +
+      'html,body{margin:0;background:#0c0c10;color:#9a9ab0;}' +
+      'body{font:12px/1.45 Consolas,Monaco,monospace;padding:8px;}' +
+      '#out div{white-space:pre-wrap;word-break:break-word;}' +
+      '#out div.err{color:#ff7a7a;}#out div.warn{color:#e0c060;}' +
+      '</style></head><body><div id="out"></div></body></html>';
+
+    function consoleBody() {
+      return (consoleWin && !consoleWin.closed)
+        ? consoleWin.document.getElementById('out') : null;
+    }
+
+    function flushConsole() {
+      if (consoleWin && consoleWin.closed) {
+        consoleWin = null;
+        sentIdx = 0;
+        updateConsoleBtn();
+        return;
+      }
+      var body = consoleBody();
+      if (!body || sentIdx >= logLines.length) return;
+      var frag = consoleWin.document.createDocumentFragment();
+      for (var i = sentIdx; i < logLines.length; i++) {
+        var line = logLines[i];
+        var div = consoleWin.document.createElement('div');
+        div.textContent = line;
+        if (/ERROR|ABORT|Error:/i.test(line)) div.className = 'err';
+        else if (/WARNING/i.test(line)) div.className = 'warn';
+        frag.appendChild(div);
+      }
+      body.appendChild(frag);
+      sentIdx = logLines.length;
+      consoleWin.scrollTo(0, consoleWin.document.body.scrollHeight);
+    }
+    setInterval(flushConsole, 250);
+
+    function updateConsoleBtn() {
+      var open = !!(consoleWin && !consoleWin.closed);
+      btnConsole.textContent = open ? '🖥 Close console' : '🖥 Console';
+      btnConsole.className = open ? 'on' : '';
+      ovConsoleBtn.textContent = open ? '🖥 Close console' : '🖥 Console';
+      ovConsoleBtn.className = open ? 'on' : '';
+    }
+
+    function toggleConsole() {
+      if (consoleWin && !consoleWin.closed) {
+        consoleWin.close();
+        consoleWin = null;
+        sentIdx = 0;
+        updateConsoleBtn();
+        return;
+      }
+      var w = window.open('', 'relive-console',
+                          'width=820,height=560,menubar=no,toolbar=no,location=no,status=no');
+      if (!w) {
+        setStatus('Popup blocked by the browser — see the devtools console (F12).', 'err');
+        updateConsoleBtn();
+        return;
+      }
+      w.document.open();
+      w.document.write(CONSOLE_HTML);
+      w.document.close();
+      consoleWin = w;
+      sentIdx = 0;
+      updateConsoleBtn();
+      flushConsole();
+    }
+
+    btnConsole.addEventListener('click', toggleConsole);
+    ovConsoleBtn.addEventListener('click', toggleConsole);
+
+    // ============================================================
+    //  fullscreen (scale visually, never resize the CSS box:
+    //  SDL3 derives its render buffer from that box)
+    // ============================================================
+    var stage = document.getElementById('stage');
+    var canvas = document.getElementById('canvas');
+    var screenWrap = document.getElementById('screenWrap');
+    var btnFs = document.getElementById('btnFullscreen');
+
+    function applyFullscreenScale() {
+      // Scale the wrapper (game canvas + filter canvas) instead of the canvas
+      // itself: the filtered output must scale with the game image.
+      if (!document.fullscreenElement) {
+        screenWrap.style.transform = '';
+        return;
+      }
+      var k = Math.min(window.innerWidth / 640, window.innerHeight / 480);
+      screenWrap.style.transform = 'scale(' + k + ')';
+    }
+
+    function toggleFullscreen() {
+      var p;
+      if (document.fullscreenElement) {
+        p = document.exitFullscreen();
+      } else if (stage.requestFullscreen) {
+        p = stage.requestFullscreen();
+      } else {
+        setStatus('Fullscreen is not supported by this browser.', 'err');
+        return;
+      }
+      if (p && p.catch) p.catch(function (e) { setStatus('Fullscreen refused: ' + e, 'err'); });
+    }
+
+    btnFs.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', function () {
+      var on = !!document.fullscreenElement;
+      btnFs.textContent = on ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+      btnFs.className = on ? 'on' : '';
+      ovFsBtn.textContent = on ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+      ovFsBtn.className = on ? 'on' : '';
+      applyFullscreenScale();
+    });
+    window.addEventListener('resize', applyFullscreenScale);
+
+    // ============================================================
+    //  display filters — WebGL post-process over the SDL canvas.
+    //  Original shaders, no third-party code: Native (no WebGL at all,
+    //  zero overhead), Smooth (bilinear), Scanlines and CRT (curvature +
+    //  scanlines + vignette). The choice is persisted in localStorage.
+    //  #screen overlays #canvas; SDL keeps rendering into #canvas untouched.
+    // ============================================================
+    var screenCanvas = document.getElementById('screen');
+    var btnFilter = document.getElementById('btnFilter');
+    var ovFilterBtn = document.getElementById('ovFilter');
+
+    // Pre-create the GL context for the SDL canvas with preserveDrawingBuffer
+    // and hand it to the engine (Module.preinitializedWebGLContext, the
+    // supported Emscripten hook). SDL's own context would clear its drawing
+    // buffer after every present, so the filter's texture reads would return
+    // random black frames (flicker). If the hook is compiled out, this still
+    // works: canvas.getContext('webgl') below returns this existing context.
+    var sdlGL = null;
+    try {
+      sdlGL = canvas.getContext('webgl', {
+        alpha: true, depth: true, stencil: true, antialias: false,
+        premultipliedAlpha: true, preserveDrawingBuffer: true
+      });
+    } catch (e) { log('pre-init GL context failed: ' + e); }
+
+    var FILTERS = [
+      { id: 'native', name: 'Native' },
+      { id: 'smooth', name: 'Smooth' },
+      { id: 'scanlines', name: 'Scanlines' },
+      { id: 'crt', name: 'CRT' }
+    ];
+    var filterIndex = 0;
+    try {
+      filterIndex = parseInt(localStorage.getItem('relive-filter') || '0', 10) || 0;
+      if (filterIndex < 0 || filterIndex >= FILTERS.length) filterIndex = 0;
+    } catch (e) {}
+
+    var gl = null, glReady = false, glTex = null, glQuad = null, glPrograms = {};
+
+    var VS_SRC =
+      'attribute vec2 aPos;varying vec2 vUv;' +
+      'void main(){vUv=vec2(aPos.x*0.5+0.5,0.5-aPos.y*0.5);gl_Position=vec4(aPos,0.0,1.0);}';
+
+    var FS_SMOOTH =
+      'precision mediump float;varying vec2 vUv;uniform sampler2D uTex;' +
+      'void main(){gl_FragColor=texture2D(uTex,vUv);}';
+
+    var FS_SCANLINES =
+      'precision mediump float;varying vec2 vUv;uniform sampler2D uTex;uniform float uRows;' +
+      'void main(){vec4 c=texture2D(uTex,vUv);' +
+      'float s=sin(vUv.y*uRows*3.14159265);float line=0.72+0.28*s*s;' +
+      'vec2 d=abs(vUv-0.5)*2.0;float vig=1.0-0.32*dot(d,d);' +
+      'gl_FragColor=vec4(c.rgb*line*vig,1.0);}';
+
+    var FS_CRT =
+      'precision mediump float;varying vec2 vUv;uniform sampler2D uTex;uniform float uRows;' +
+      'vec2 curve(vec2 uv){uv=uv*2.0-1.0;vec2 off=abs(uv.yx)/vec2(5.0,4.0);' +
+      'uv=uv+uv*off*off;return uv*0.5+0.5;}' +
+      'void main(){vec2 uv=curve(vUv);' +
+      'if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0){gl_FragColor=vec4(0.0,0.0,0.0,1.0);return;}' +
+      'vec4 c=texture2D(uTex,uv);' +
+      'float s=sin(uv.y*uRows*3.14159265);float line=0.68+0.32*s*s;' +
+      'vec2 d=abs(uv-0.5)*2.0;float vig=1.0-0.45*dot(d,d);' +
+      'vec3 rgb=c.rgb*line*vig+c.rgb*0.08*(1.0-line);' +
+      'gl_FragColor=vec4(rgb,1.0);}';
+
+    function compileShader(type, src) {
+      var sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        log('filter shader error: ' + gl.getShaderInfoLog(sh));
+        return null;
+      }
+      return sh;
+    }
+
+    function makeProgram(fsrc) {
+      var vs = compileShader(gl.VERTEX_SHADER, VS_SRC);
+      var fs = compileShader(gl.FRAGMENT_SHADER, fsrc);
+      if (!vs || !fs) return null;
+      var p = gl.createProgram();
+      gl.attachShader(p, vs);
+      gl.attachShader(p, fs);
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        log('filter link error: ' + gl.getProgramInfoLog(p));
+        return null;
+      }
+      return p;
+    }
+
+    function initGL() {
+      if (glReady) return true;
+      try {
+        gl = screenCanvas.getContext('webgl', { antialias: false, depth: false, alpha: false });
+      } catch (e) {}
+      if (!gl) { log('WebGL unavailable — display filters disabled'); return false; }
+      glQuad = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, glQuad);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      glTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      glPrograms.smooth = makeProgram(FS_SMOOTH);
+      glPrograms.scanlines = makeProgram(FS_SCANLINES);
+      glPrograms.crt = makeProgram(FS_CRT);
+      glReady = true;
+      return true;
+    }
+
+    function sizeScreenCanvas() {
+      // Output backing follows the current display scale so the filtered
+      // image stays crisp in fullscreen (the wrapper is transform-scaled).
+      var k = 1;
+      if (document.fullscreenElement) {
+        k = Math.min(window.innerWidth / 640, window.innerHeight / 480);
+      }
+      var dpr = window.devicePixelRatio || 1;
+      var w = Math.max(640, Math.round(640 * k * dpr));
+      var h = Math.max(480, Math.round(480 * k * dpr));
+      if (screenCanvas.width !== w || screenCanvas.height !== h) {
+        screenCanvas.width = w;
+        screenCanvas.height = h;
+      }
+    }
+
+    function drawFilterFrame() {
+      var f = FILTERS[filterIndex].id;
+      if (f === 'native' || !glReady) return;
+      var prog = glPrograms[f];
+      if (!prog) return;
+      sizeScreenCanvas();
+      gl.viewport(0, 0, screenCanvas.width, screenCanvas.height);
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glQuad);
+      var loc = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      // read the current SDL canvas as a texture, every frame
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.uniform1i(gl.getUniformLocation(prog, 'uTex'), 0);
+      var rowsLoc = gl.getUniformLocation(prog, 'uRows');
+      if (rowsLoc) gl.uniform1f(rowsLoc, canvas.height);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    var filterLoopActive = false;
+    function filterLoop() {
+      if (!filterLoopActive) return;
+      drawFilterFrame();
+      requestAnimationFrame(filterLoop);
+    }
+
+    function updateFilterButtons() {
+      var t = '🎨 Filter: ' + FILTERS[filterIndex].name;
+      btnFilter.textContent = t;
+      ovFilterBtn.textContent = t;
+    }
+
+    function setFilter(idx) {
+      filterIndex = ((idx % FILTERS.length) + FILTERS.length) % FILTERS.length;
+      try { localStorage.setItem('relive-filter', String(filterIndex)); } catch (e) {}
+      updateFilterButtons();
+      if (FILTERS[filterIndex].id === 'native') {
+        screenCanvas.hidden = true;
+        filterLoopActive = false;
+      } else {
+        if (!initGL()) {
+          filterIndex = 0;
+          updateFilterButtons();
+          setStatus('WebGL is not available — display filters disabled.', 'err');
+          return;
+        }
+        screenCanvas.hidden = false;
+        if (!filterLoopActive) {
+          filterLoopActive = true;
+          requestAnimationFrame(filterLoop);
+        }
+      }
+    }
+
+    btnFilter.addEventListener('click', function () { setFilter(filterIndex + 1); });
+    ovFilterBtn.addEventListener('click', function () { setFilter(filterIndex + 1); });
+    updateFilterButtons();
+
+    // ============================================================
+    //  game bootstrap
+    // ============================================================
+    var Module = {
+      canvas: canvas,
+      preinitializedWebGLContext: sdlGL,
+      print: function (t) { log(t); },
+      printErr: function (t) { log(t); },
+      onAbort: function (what) { setStatus('ABORT: ' + what, 'err'); log('ABORT: ' + what); },
+      onRuntimeInitialized: function () {
+        setStatus('Runtime ready — choose a source of game files.', '');
+        updateFetchBtn();
+      }
+    };
+
+    // Nothing can touch FS before the runtime is up.
+    btnFetch.disabled = true;
+    btnPick.disabled = true;
+    btnPlay.disabled = true;
+    btnClear.disabled = true;
+
+    updateConsoleBtn();
+
+    // ============================================================
+    //  IndexedDB cache  (the "disk cache": survives reloads, so the
+    //  619 MB are downloaded once per browser profile, not per visit)
+    // ============================================================
+    var DB_NAME = 'relive-gamefiles';
+    var STORE = 'files';
+    var idbConn = null;   // single shared connection, closed before deleting
+
+    function idbOpen() {
+      if (idbConn) return Promise.resolve(idbConn);
+      return new Promise(function (res, rej) {
+        var rq = indexedDB.open(DB_NAME, 1);
+        rq.onupgradeneeded = function () {
+          var db = rq.result;
+          if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'name' });
+        };
+        rq.onsuccess = function () {
+          idbConn = rq.result;
+          // if another tab closes it, drop our handle
+          idbConn.onclose = function () { idbConn = null; };
+          idbConn.onversionchange = function () { idbConn.close(); idbConn = null; };
+          res(idbConn);
+        };
+        rq.onerror = function () { rej(rq.error); };
+      });
+    }
+
+    function idbClose() {
+      if (idbConn) {
+        try { idbConn.close(); } catch (e) { /* already closed */ }
+        idbConn = null;
+      }
+    }
+
+    function idbGetAllNames() {
+      return idbOpen().then(function (db) {
+        return new Promise(function (res, rej) {
+          var tx = db.transaction(STORE, 'readonly');
+          var rq = tx.objectStore(STORE).getAllKeys();
+          rq.onsuccess = function () {
+            var set = Object.create(null);
+            rq.result.forEach(function (k) { set[k] = true; });
+            res(set);
+          };
+          rq.onerror = function () { rej(rq.error); };
+        });
+      });
+    }
+
+    function idbPut(rec) {
+      return idbOpen().then(function (db) {
+        return new Promise(function (res, rej) {
+          var tx = db.transaction(STORE, 'readwrite');
+          tx.objectStore(STORE).put(rec);
+          tx.oncomplete = function () { res(); };
+          tx.onerror = function () { rej(tx.error); };
+          tx.onabort = function () { rej(tx.error); };
+        });
+      });
+    }
+
+    function idbGet(name) {
+      return idbOpen().then(function (db) {
+        return new Promise(function (res, rej) {
+          var tx = db.transaction(STORE, 'readonly');
+          var rq = tx.objectStore(STORE).get(name);
+          rq.onsuccess = function () { res(rq.result); };
+          rq.onerror = function () { rej(rq.error); };
+        });
+      });
+    }
+
+    function idbClear() {
+      // deleteDatabase() blocks while any connection is open — close ours first
+      idbClose();
+      return new Promise(function (res, rej) {
+        var rq = indexedDB.deleteDatabase(DB_NAME);
+        rq.onsuccess = function () { res(); };
+        rq.onerror = function () { rej(rq.error); };
+        rq.onblocked = function () { rej(new Error('cache deletion blocked by another tab')); };
+      });
+    }
+
+    // ============================================================
+    //  download helpers
+    // ============================================================
+    function fetchWithProgress(url, onBytes) {
+      return fetch(url).then(function (resp) {
+        if (!resp.ok) throw new Error(url + ' -> HTTP ' + resp.status);
+        var len = parseInt(resp.headers.get('content-length') || '0', 10);
+        if (!resp.body || !resp.body.getReader) {
+          // no streaming: fall back to a single blob
+          return resp.arrayBuffer().then(function (ab) {
+            onBytes(ab.byteLength, ab.byteLength);
+            return new Uint8Array(ab);
+          });
+        }
+        var reader = resp.body.getReader();
+        var chunks = [], got = 0;
+        return (function pump() {
+          return reader.read().then(function (r) {
+            if (r.done) {
+              var out = new Uint8Array(got), off = 0;
+              chunks.forEach(function (c) { out.set(c, off); off += c.length; });
+              return out;
+            }
+            chunks.push(r.value);
+            got += r.value.length;
+            onBytes(r.value.length, len);
+            return pump();
+          });
+        })();
+      });
+    }
+
+    // ============================================================
+    //  MEMFS staging
+    // ============================================================
+    function ensureGameDir() {
+      var FS = Module.FS;
+      try { FS.mkdirTree('/game'); } catch (e) { /* exists */ }
+      FS.chdir('/game');
+    }
+
+    // The engine lowercases every path it opens (PSX_CD_Normalize_FileName)
+    // and MEMFS is case sensitive, so files are always written lowercase.
+    function writeGameFile(name, bytes) {
+      ensureGameDir();          // idempotent: /game may not exist yet
+      Module.FS.writeFile('/game/' + name, bytes);
+    }
+
+    function clearGameDir() {
+      if (!Module.FS) return;
+      var names;
+      try { names = Module.FS.readdir('/game'); } catch (e) { return; }
+      names.forEach(function (n) {
+        if (n === '.' || n === '..') return;
+        try { Module.FS.unlink('/game/' + n); } catch (e) { /* best effort */ }
+      });
+    }
+
+    // ============================================================
+    //  remote mode: download everything, then start. No streaming, no
+    //  partial start — a missing .DDV would be skipped silently by the
+    //  engine and break the intended order of cutscenes/levels.
+    // ============================================================
+    var manifest = null;
+    var started = false;
+
+    function fmtMiB(n) { return (n / 1048576).toFixed(0) + ' MB'; }
+
+    function loadManifest() {
+      if (manifest) return Promise.resolve(manifest);
+      return fetch('manifest.json', { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('manifest.json -> HTTP ' + r.status);
+        return r.json();
+      }).then(function (m) { manifest = m; return m; });
+    }
+
+    // How many of the required files are already in the local cache?
+    function countCached() {
+      return loadManifest().then(function (m) {
+        return idbGetAllNames().then(function (names) {
+          var have = 0;
+          m.files.forEach(function (f) { if (names[f.name]) have++; });
+          return { have: have, total: m.count, complete: have === m.count };
+        });
+      });
+    }
+
+    function updateFetchBtn() {
+      if (started) {
+        btnFetch.disabled = true;
+        btnPick.disabled = true;
+        btnPlay.hidden = true;
+        btnClear.disabled = true;
+        return;
+      }
+      if (!Module.FS) return;             // runtime not up yet
+
+      countCached().then(function (c) {
+        if (started) return;
+        if (c.complete) {
+          // Everything is already on disk locally: downloading a second time
+          // is pointless and forbidden.
+          btnFetch.disabled = true;
+          btnFetch.textContent = 'Local cached files detected';
+          btnPick.disabled = false;
+          btnPlay.hidden = false;
+          btnPlay.disabled = false;
+          btnClear.disabled = false;
+          setStatus('Local cached files detected — press Play.', '');
+        } else if (c.have > 0) {
+          btnFetch.disabled = false;
+          btnFetch.textContent = '⬇ Download game files from server (' +
+            fmtMiB(manifest.totalSize) + ', ' + c.have + '/' + c.total + ' cached)';
+          btnPick.disabled = false;
+          btnPlay.hidden = true;
+          btnClear.disabled = false;
+          setStatus('Partial local cache (' + c.have + '/' + c.total + ') — resume the download.', 'busy');
+        } else {
+          btnFetch.disabled = false;
+          btnFetch.textContent = '⬇ Download game files from server (' + fmtMiB(manifest.totalSize) + ')';
+          btnPick.disabled = false;
+          btnPlay.hidden = true;
+          btnClear.disabled = false;
+        }
+      }).catch(function () {
+        btnFetch.disabled = false;
+        btnPick.disabled = false;
+        btnFetch.textContent = '⬇ Download game files from server';
+        setStatus('No game files are present on this server. Provide your own copy: select a game folder or a CD .ISO image.', 'err');
+      });
+    }
+
+    // Stage every cached file into MEMFS. Used by the Play button.
+    function loadFromCache() {
+      var m, total, done = 0;
+      return loadManifest().then(function (mm) {
+        m = mm;
+        total = m.totalSize;
+        setStatus('Loading from local cache…', 'busy');
+        showProgress('Cache');
+        setProgress(0, total, 'Cache');
+
+        var chain = Promise.resolve();
+        m.files.forEach(function (f) {
+          chain = chain.then(function () {
+            return idbGet(f.name).then(function (rec) {
+              if (!rec || !rec.data || rec.data.byteLength !== f.size) {
+                throw new Error('missing or corrupt cache entry: ' + f.name);
+              }
+              writeGameFile(f.name, new Uint8Array(rec.data));
+              done += f.size;
+              setProgress(done, total, 'Cache');
+            });
+          });
+        });
+        return chain;
+      }).then(function () {
+        setProgress(total, total, 'Done');
+      });
+    }
+
+    function downloadAll() {
+      var m, cached, done = 0, total, reused = 0;
+
+      return loadManifest()
+        .then(function (mm) {
+          m = mm;
+          total = m.totalSize;
+          return idbGetAllNames();
+        })
+        .then(function (names) {
+          cached = names;
+          setStatus('Checking the local cache…', 'busy');
+          showProgress('Starting');
+          setProgress(0, total, 'Starting');
+
+          // sequential: keeps memory flat (one file buffer at a time) and
+          // makes the progress bar meaningful
+          var chain = Promise.resolve();
+          m.files.forEach(function (f) {
+            chain = chain.then(function () {
+              if (started) return;
+              var have = cached[f.name] === true;
+
+              function stage(bytes) {
+                if (bytes.length !== f.size) {
+                  throw new Error('size mismatch for ' + f.url +
+                                  ' (' + bytes.length + ' != ' + f.size + ')');
+                }
+                writeGameFile(f.name, bytes);
+                done += f.size;
+                setProgress(done, total, have ? 'From cache' : 'Downloading');
+              }
+
+              if (have) {
+                return idbGet(f.name).then(function (rec) {
+                  if (rec && rec.data && rec.data.byteLength === f.size) {
+                    reused++;
+                    stage(new Uint8Array(rec.data));
+                  } else {
+                    return downloadOne(f).then(stage);
+                  }
+                });
+              }
+              return downloadOne(f).then(stage);
+            });
+          });
+          return chain;
+        })
+        .then(function () {
+          if (started) return;
+          setProgress(total, total, 'Done');
+          setStatus('All files ready (' + reused + ' from cache, ' +
+                    (m.count - reused) + ' downloaded). Starting…', 'busy');
+          startGame();
+        });
+    }
+
+    function downloadOne(f) {
+      var base = manifest ? manifest.base : 'gamefiles/';
+      return fetchWithProgress(base + f.url, function () { /* global bar only */ })
+        .then(function (bytes) {
+          // cache for next time; failure here is not fatal
+          return idbPut({ name: f.name, size: f.size, data: bytes.buffer.slice(0) })
+            .catch(function (e) { log('Local cache write failed: ' + e); })
+            .then(function () { return bytes; });
+        });
+    }
+
+    // ============================================================
+    //  ISO mode: read the original CD image and extract the game
+    //  files from it. Minimal ISO9660 + Joliet reader (own code):
+    //  only the needed 2048 byte sectors are read, the image is
+    //  never loaded into memory. Every .LVL/.DDV found is staged
+    //  into MEMFS with its lowercase name (see the engine note
+    //  above: the engine lowercases every path it opens).
+    // ============================================================
+    function loadFromISO(isoFile) {
+      setStatus('Reading CD image ' + isoFile.name + '…', 'busy');
+      showProgress('ISO');
+      isoListFiles(isoFile).then(async function (entries) {
+        var names = Object.keys(entries);
+        if (!names.length) {
+          throw new Error('no .LVL/.DDV files found in this ISO');
+        }
+        var total = 0, done = 0;
+        names.forEach(function (n) { total += entries[n].size; });
+        setProgress(0, total, 'ISO');
+        for (var i = 0; i < names.length; i++) {
+          var n = names[i];
+          var e = entries[n];
+          var bytes = await isoSlice(isoFile, e.lba * 2048, e.size);
+          writeGameFile(n, bytes);
+          done += e.size;
+          setProgress(done, total, 'ISO');
+        }
+
+        // completeness check: against the manifest when the server has one,
+        // else against the known counts (14 levels + 111 cutscenes)
+        var warn = '';
+        if (manifest) {
+          var missing = manifest.files.map(function (f) { return f.name; })
+            .filter(function (n) { return !entries[n]; });
+          if (missing.length) {
+            warn = ' WARNING: ' + missing.length + ' file(s) missing: ' +
+                   missing.slice(0, 5).join(', ') + (missing.length > 5 ? '…' : '') + '.';
+            log('[iso] missing: ' + missing.join(', '));
+          }
+        } else {
+          var nLvl = names.filter(function (n) { return /\.lvl$/.test(n); }).length;
+          var nDdv = names.filter(function (n) { return /\.ddv$/.test(n); }).length;
+          if (nLvl !== 14 || nDdv !== 111) {
+            warn = ' WARNING: found ' + nLvl + ' level(s) and ' + nDdv +
+                   ' cutscene(s), expected 14 and 111: this copy may be incomplete.';
+            log('[iso]' + warn);
+          }
+        }
+        setProgress(total, total, 'Done');
+        setStatus(names.length + ' file(s) extracted from the ISO.' + warn + ' Starting…', 'busy');
+        startGame();
+      }).catch(function (e) {
+        setStatus('Could not read the ISO: ' + e, 'err');
+        log('ISO error: ' + e);
+      });
+    }
+
+    // ============================================================
+    //  local mode: user picks the files/folders themselves
+    // ============================================================
+    btnPick.addEventListener('click', function () { fileInput.click(); });
+
+    fileInput.addEventListener('change', function (ev) {
+      var all = Array.prototype.slice.call(ev.target.files);
+      var isos = all.filter(function (f) { return /\.iso$/i.test(f.name); });
+      if (isos.length) {
+        loadFromISO(isos[0]);
+        return;
+      }
+      var files = all.filter(function (f) { return /\.(lvl|ddv)$/i.test(f.name); });
+      if (!files.length) {
+        setStatus('No .LVL/.DDV/.ISO file selected.', 'err');
+        return;
+      }
+      setStatus('Loading ' + files.length + ' file(s)…', 'busy');
+      showProgress('Reading from disk');
+      var done = 0, total = 0;
+      files.forEach(function (f) { total += f.size; });
+      setProgress(0, total, 'Reading from disk');
+
+      var chain = Promise.resolve();
+      files.forEach(function (f) {
+        chain = chain.then(function () {
+          return f.arrayBuffer().then(function (ab) {
+            writeGameFile(f.name.toLowerCase(), new Uint8Array(ab));
+            done += f.size;
+            setProgress(done, total, 'Reading from disk');
+          });
+        });
+      });
+      chain.then(function () {
+        setProgress(total, total, 'Done');
+        setStatus(files.length + ' file(s) loaded. Starting…', 'busy');
+        startGame();
+      }).catch(function (e) {
+        setStatus('Error: ' + e, 'err');
+        log('Error: ' + e);
+      });
+    });
+
+    // ============================================================
+    //  start — only ever called once, only with every file in place
+    // ============================================================
+    function startGame() {
+      if (started) return;
+      started = true;
+      btnFetch.disabled = true;
+      btnPick.disabled = true;
+      btnPlay.hidden = true;
+      btnClear.disabled = true;      // MEMFS is in use by the running game
+      ensureGameDir();
+      hideProgress();
+      setStatus('Game running.', '');
+      try {
+        Module.callMain(['AO']);
+      } catch (e) {
+        setStatus('Startup error: ' + e, 'err');
+        log('Startup error: ' + e);
+      }
+    }
+
+    btnFetch.addEventListener('click', function () {
+      btnFetch.disabled = true;
+      btnPick.disabled = true;
+      downloadAll().catch(function (e) {
+        setStatus('Download interrupted: ' + e, 'err');
+        log('Download interrupted: ' + e);
+        updateFetchBtn();
+      });
+    });
+
+    // Play straight from the local cache (only enabled when it is complete).
+    btnPlay.addEventListener('click', function () {
+      btnPlay.disabled = true;
+      btnFetch.disabled = true;
+      btnPick.disabled = true;
+      loadFromCache()
+        .then(function () { startGame(); })
+        .catch(function (e) {
+          setStatus('Could not load from cache: ' + e, 'err');
+          log('Could not load from cache: ' + e);
+          updateFetchBtn();
+        });
+    });
+
+    // ============================================================
+    //  clear cache — wipes the IndexedDB download cache and the files
+    //  already staged in MEMFS, so a fresh download becomes possible
+    // ============================================================
+    btnClear.addEventListener('click', function () {
+      if (started) return;
+      btnClear.disabled = true;
+      btnFetch.disabled = true;
+      btnPick.disabled = true;
+      btnPlay.disabled = true;
+      setStatus('Clearing the local cache…', 'busy');
+
+      try { clearGameDir(); } catch (e) { log('MEMFS clear failed: ' + e); }
+
+      idbClear()
+        .then(function () {
+          setStatus('Local cache cleared.', '');
+          log('Local cache cleared.');
+          updateFetchBtn();
+        })
+        .catch(function (e) {
+          setStatus('Could not clear the cache: ' + e, 'err');
+          log('Could not clear the cache: ' + e);
+          updateFetchBtn();
+        });
+    });
+
+    // ============================================================
+    //  overlay menu (Esc) — pure input routing, zero engine patch:
+    //    · Esc is NEVER swallowed: the game toggles its own pause menu
+    //      (PauseMenu runs its nested loop, audio stops on SND_StopAll),
+    //      and this overlay toggles at the same time.
+    //    · While the overlay is open, every other key/mouse event aimed
+    //      outside the overlay is stopped before SDL's listeners see it.
+    //    · keyup is always forwarded: keys held before the overlay opened
+    //      must still be released in the game.
+    //  The game yields to the browser every frame (PSX_VSync -> SDL_Delay
+    //  -> emscripten_sleep), so these listeners run even inside the
+    //  pause menu's nested loop.
+    // ============================================================
+    var overlayEl = document.getElementById('overlay');
+    var overlayOpen = false;
+
+    function openOverlay() {
+      if (overlayOpen) return;
+      overlayOpen = true;
+      overlayEl.hidden = false;
+      log('Overlay menu open (Esc also reached the game).');
+    }
+
+    function closeOverlay() {
+      if (!overlayOpen) return;
+      overlayOpen = false;
+      overlayEl.hidden = true;
+      log('Overlay menu closed.');
+    }
+
+    ovFsBtn.addEventListener('click', toggleFullscreen);
+    document.getElementById('ovClose').addEventListener('click', function () {
+      // No Esc is sent: the game's pause menu stays open behind, ready to
+      // be driven directly (arrows/Enter/Esc flow to the game again).
+      closeOverlay();
+    });
+
+    // Events aimed at the overlay's own widgets must reach them; anything
+    // else (canvas, page behind the modal) must not reach the game.
+    function overlayBlocks(ev) {
+      return overlayOpen && started && !!ev.target &&
+             !overlayEl.contains(ev.target);
+    }
+
+    window.addEventListener('keydown', function (ev) {
+      if (!started) return;
+      if (ev.key === 'Escape') {
+        // Forwarded to the game unconditionally — only the overlay's own
+        // toggle ignores key auto-repeat.
+        if (!ev.repeat) {
+          if (overlayOpen) closeOverlay(); else openOverlay();
+        }
+        return;
+      }
+      if (overlayBlocks(ev)) {
+        ev.stopImmediatePropagation();
+        ev.preventDefault();
+      }
+    }, true);
+
+    // keypress must die too: SDL turns it into text input (save menu).
+    // Mouse/pointer/wheel events are swallowed while the overlay is open.
+    ['keypress', 'mousedown', 'mouseup', 'click', 'auxclick', 'dblclick',
+     'contextmenu', 'wheel', 'mousemove', 'pointerdown', 'pointerup',
+     'pointermove'].forEach(function (type) {
+      window.addEventListener(type, function (ev) {
+        if (overlayBlocks(ev)) {
+          ev.stopImmediatePropagation();
+          ev.preventDefault();
+        }
+      }, true);
+    });
+
+    // ============================================================
+    //  canvas size guard — build 2026-12-04
+    //  SDL3's Emscripten backend writes inline style width/height on the
+    //  canvas ("1px" when SDL_CreateRenderer destroys/recreates the window
+    //  on HiDPI). The stylesheet !important rule should win, but this guard
+    //  re-asserts 640x480 as INLINE !important — the highest possible
+    //  priority — so the canvas can never collapse to a dot, and logs every
+    //  attempt to the console ("[canvas-guard]") for diagnosis.
+    // ============================================================
+    (function () {
+      var guardLog = [];
+      window.__canvasGuardLog = guardLog;
+      function enforce(reason) {
+        if (canvas.style.width !== '640px' || canvas.style.height !== '480px') {
+          var msg = reason + ': size was "' + canvas.style.width + ' x ' +
+                    canvas.style.height + '" -> reasserted 640x480';
+          guardLog.push(msg);
+          console.warn('[canvas-guard] ' + msg);
+          log('[canvas-guard] ' + msg);
+        }
+        canvas.style.setProperty('width', '640px', 'important');
+        canvas.style.setProperty('height', '480px', 'important');
+      }
+      enforce('startup');
+      new MutationObserver(function () { enforce('mutation'); })
+        .observe(canvas, { attributes: true, attributeFilter: ['style'] });
+      setInterval(function () { enforce('interval'); }, 500);
+    })();
+
+    updateFetchBtn();
