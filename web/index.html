@@ -5,7 +5,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Oddly — Abe's Oddysee Web (R.E.L.I.V.E.) [build 2026-12-04]</title>
+<title>Oddly [build 2026-12-04]</title>
 <style>
   /* ============================================================
      Theme — original CSS art (no game assets): dark industrial glass
@@ -196,6 +196,12 @@
   #screen[hidden] { display: none; }
   #stage:fullscreen #screen { border-radius: 0; }
 
+  .credits {
+    font-size: 12px; color: var(--muted); opacity: .8; text-align: center;
+  }
+  .credits a { color: var(--teal); text-decoration: none; }
+  .credits a:hover { text-decoration: underline; }
+
   /* ============================================================
      Overlay menu (Esc): a pure-JS layer over the game. Esc is forwarded to
      the engine too, so the game's own pause menu runs behind this overlay.
@@ -224,7 +230,7 @@
 </style>
 </head>
 <body>
-  <h1>Oddly — Oddworld: Abe's Oddysee in your browser (R.E.L.I.V.E.)</h1>
+  <h1>Oddly</h1>
   <p class="hint">
     No game files are provided by this site. Use your own copy of the original
     PC release: <code>.LVL</code>/<code>.DDV</code> files, or a CD
@@ -268,6 +274,12 @@
       <canvas id="screen" width="640" height="480" hidden></canvas>
     </div>
   </div>
+
+  <footer class="credits">
+    Game engine <a href="https://aliveteam.github.io/">R.E.L.I.V.E.</a>
+    © <a href="https://github.com/AliveTeam">Alive Team</a>
+    · <a href="https://github.com/AliveTeam/alive_reversing">project on GitHub</a>
+  </footer>
 
   <div id="overlay" hidden>
     <div class="ov-box">
