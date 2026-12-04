@@ -1,0 +1,96 @@
+#pragma once
+
+#include "../AliveLibCommon/FunctionFwd.hpp"
+#include "relive_config.h"
+
+#if _WIN32
+#include <windows.h>
+using TWindowProcFilter = LRESULT(CC*)(HWND, UINT, WPARAM, LPARAM);
+#endif
+
+#if USE_SDL3
+struct SDL_Window;
+using TWindowHandleType = SDL_Window*;
+    #include <SDL3/SDL.h>
+    #if _WIN32
+HWND Sys_Win32FromSDLWindow(TWindowHandleType windowHandle);
+    #endif
+#else
+using TWindowHandleType = HWND;
+#endif
+
+#ifdef __EMSCRIPTEN__
+    #include <emscripten/emscripten.h>
+#endif
+
+enum class MessageBoxType
+{
+    eStandard,
+    eError,
+    eQuestion,
+};
+
+enum class MessageBoxButton
+{
+    eOK,
+    eNo,
+    eYes,
+};
+
+MessageBoxButton CC Sys_MessageBox(TWindowHandleType windowHandle, const char_type* message, const char_type* title, MessageBoxType type = MessageBoxType::eStandard);
+void Sys_Main_Common();
+
+#include <string>
+
+inline std::string BuildString()
+{
+#ifdef BUILD_NUMBER
+    // Automated AppVeyor build title
+    return std::string("(") + CI_PROVIDER + " Build: " + std::to_string(BUILD_NUMBER) + ")";
+#else
+    return "";
+#endif
+}
+
+inline std::string BuildAndBitnesString()
+{
+    std::string buildAndBitness;
+    std::string buildStr = BuildString();
+    if (!buildStr.empty())
+    {
+        buildAndBitness += " ";
+        buildAndBitness += buildStr;
+    }
+
+    std::string kBitness = sizeof(void*) == 4 ? " (32 bit)" : " (64 bit)";
+    buildAndBitness += kBitness;
+    return buildAndBitness;
+}
+
+inline std::string WindowTitleAO()
+{
+    return "R.E.L.I.V.E. Oddworld Abe's Oddysee" + BuildAndBitnesString();
+}
+
+inline std::string WindowTitleAE()
+{
+    return "R.E.L.I.V.E. Oddworld Abe's Exoddus" + BuildAndBitnesString();
+}
+
+inline void Alive_Show_ErrorMsg(const char_type* msg)
+{
+#ifdef __EMSCRIPTEN__
+    // SDL has no message box implementation for the Emscripten video driver,
+    // surface the error with a blocking alert plus a console entry instead.
+    EM_ASM({
+        console.error(UTF8ToString($0));
+        alert(UTF8ToString($0));
+    }, msg);
+#else
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ("R.E.L.I.V.E. " + BuildString()).c_str(), msg, nullptr);
+#endif
+}
+
+[[noreturn]] void ALIVE_FATAL(const char_type* errMsg);
+
+u32 SYS_GetTicks();

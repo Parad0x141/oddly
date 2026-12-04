@@ -1,0 +1,36 @@
+# Oddly
+
+**Oddworld: Abe's Oddysee (1997), in your browser.**
+*No installer, no client, no upload. Just Abe in a tab.*
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square)](LICENSE)
+[![Release: BETAv0.1](https://img.shields.io/badge/Release-BETAv0.1-e8a33d?style=flat-square)](https://github.com/Parad0x141/oddly/releases)
+[![Status: beta](https://img.shields.io/badge/Status-beta-orange?style=flat-square)](https://github.com/Parad0x141/oddly)
+[![Tests: none (yet)](https://img.shields.io/badge/Tests-none%20(yet)-lightgrey?style=flat-square)](https://github.com/Parad0x141/oddly)
+
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=c%2B%2B&logoColor=white)](https://isocpp.org)
+[![Emscripten](https://img.shields.io/badge/Emscripten-latest-3C3C3C?style=flat-square)](https://emscripten.org)
+[![WebAssembly](https://img.shields.io/badge/WebAssembly-654FF0?style=flat-square&logo=webassembly&logoColor=white)](https://webassembly.org)
+[![SDL](https://img.shields.io/badge/SDL-3.4-1A6CE7?style=flat-square)](https://libsdl.org)
+[![WebGL](https://img.shields.io/badge/WebGL-1%20%2F%202-990000?style=flat-square&logo=opengl&logoColor=white)](https://www.khronos.org/webgl/)
+[![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
+
+[![Windows](https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=windows11&logoColor=white)](https://www.microsoft.com/windows)
+[![Linux](https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black)](https://www.linux.org)
+[![macOS](https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white)](https://www.apple.com/macos)
+[![Browser](https://img.shields.io/badge/Any%20modern%20browser-4A90D9?style=flat-square&logo=googlechrome&logoColor=white)](https://www.google.com/chrome)
+
+**Oddly** is a web port of the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine: the original *Abe's Oddysee* engine, rebuilt from scratch in C++ and compiled to WebAssembly. The full game runs client side: rendering, audio, the video cutscenes, the saves. Everything happens in one tab.
+
+*Status: **beta** (`BETAv0.1`)*: fully playable from boot to ending. Current limits: saves do not survive a page reload (yet), and a few rough edges are getting polished. **RC1 will land when saves are persistent.**
+
+## Credits
+
+* **[R.E.L.I.V.E.](https://aliveteam.github.io/) engine**: © **Alive Team**. They did the hard part: rewriting the original engines, function by function. This project is a thin coat of web paint on their work.
+* **[Emscripten](https://emscripten.org)**, **[SDL](https://libsdl.org)** and **WebAssembly**: the stack that lets a 1997 C++ game live in a browser tab.
+* *Oddworld: Abe's Oddysee* © Oddworld Inhabitants. This project redistributes **no game assets**. You must own a copy.
+* And a warm wink to all the code borrowed, translated, patched and glued from forums, gists and blog posts at 2 a.m. to make this work. You know who you are. ❤️
+
+*Documentation and build instructions are being written. Stay tuned.*
+
+> **Warning**: This project does not include any copyrighted game files. You must provide your own. Oddly is based on the US PC release of *Abe's Oddysee* (v2.0, © 1997 Oddworld Inhabitants), which is the only build it has been developed and tested with. Other versions of the game may work, but this has never been tested.

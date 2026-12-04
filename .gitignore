@@ -1,0 +1,32 @@
+Output
+.cache
+.vs
+.vscode
+compile_commands.json
+*.opensdf
+*.sdf
+*.suo
+*.user
+*.ipch
+*.log
+*.db
+**/build*
+CMakeSettings.json
+Source/AliveLibCommon/relive_config.h
+Scripts/Hex2Bits.py
+
+/Source/AliveExe/resource.aps
+
+# --- Web port --------------------------------------------------------------
+# Never commit game data: this project redistributes NO game assets.
+# (created by tools/package_web.py from the user's own copy)
+/web/gamefiles/
+/web/manifest.json
+
+# Build artifacts, auto-copied from build/Source/relive/ by the post-build step
+/web/relive.js
+/web/relive.wasm
+
+# Local copy of the original game data (user-supplied, copyrighted).
+# NEVER commit this: the project redistributes no game assets.
+/LevelFiles/
