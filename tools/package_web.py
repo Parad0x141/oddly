@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cyril Bouvier (parad0x141)
+# SPDX-License-Identifier: MIT
 """package_web.py - Build a deployable web/ folder.
 
 This is the single command to run after compiling the engine, before

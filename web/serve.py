@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cyril Bouvier (parad0x141)
+# SPDX-License-Identifier: MIT
 """serve.py - static server for the web build with revalidation-friendly headers.
 
 python -m http.server sends no Cache-Control, so browsers apply heuristic
