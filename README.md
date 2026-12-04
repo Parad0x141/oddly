@@ -20,9 +20,9 @@
 [![macOS](https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white)](https://www.apple.com/macos)
 [![Browser](https://img.shields.io/badge/Any%20modern%20browser-4A90D9?style=flat-square&logo=googlechrome&logoColor=white)](https://www.google.com/chrome)
 
-**Oddly** is a web port of the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine: the original *Abe's Oddysee* engine, rebuilt from scratch in C++ and compiled to WebAssembly. The full game runs client side: rendering, audio, the video cutscenes, the saves. Everything happens in one tab.
+**Oddly** is a web port of the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine: the original Oddworld engines (*Abe's Oddysee* and *Abe's Exoddus*), rebuilt from scratch in C++ and compiled to WebAssembly. The full game runs client side: rendering, audio, the video cutscenes, the saves. Everything happens in one tab.
 
-*Status: **beta** (`BETAv0.1`)*: fully playable from boot to ending. Current limits: saves do not survive a page reload (yet), and a few rough edges are getting polished. **RC1 will land when saves are persistent.**
+*Status: **beta** (`BETAv0.1`)*: *Abe's Oddysee* is fully playable from boot to ending. Current limits: saves do not survive a page reload (yet), *Abe's Exoddus* is not supported yet (planned for a future update), and a few rough edges are getting polished. **RC1 will land when saves are persistent.**
 
 ## Credits
 
