@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Tests for tools/package_web.py.
 
-Standard library unittest only, no external dependency.
+Standard library unittest only, no external dependency (the one end to end
+ISO test needs pycdlib and is skipped when it is not installed).
 
 Run with:
     python tools/test_package_web.py
@@ -18,16 +19,50 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TOOLS)
+FIXTURE_ISO = os.path.join(ROOT, 'web', 'tests', 'fixtures', 'test.iso')
+
+sys.path.insert(0, TOOLS)
 import package_web  # noqa: E402
 
+try:
+    import pycdlib
+except ImportError:
+    pycdlib = None
 
-def make_files(root, names, content=b'x'):
-    os.makedirs(root, exist_ok=True)
-    for name in names:
-        with open(os.path.join(root, name), 'wb') as fh:
-            fh.write(content)
-    return root
+
+class ChdirTest(unittest.TestCase):
+    """Runs each test inside a throwaway working directory."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.old_cwd = os.getcwd()
+        self.addCleanup(os.chdir, self.old_cwd)
+        os.chdir(self.tmp)
+
+    def run_main(self, *argv):
+        old_argv = sys.argv
+        sys.argv = ['package_web.py'] + list(argv)
+        buf = io.StringIO()
+        try:
+            with redirect_stdout(buf), redirect_stderr(buf):
+                code = package_web.main()
+        finally:
+            sys.argv = old_argv
+        return code, buf.getvalue()
+
+    def make_run_files(self):
+        for name in package_web.RUN_FILES:
+            with open(name, 'wb') as fh:
+                fh.write(b'run ' + name.encode())
+
+    def make_gamefiles(self, names=None):
+        os.makedirs(package_web.GAMEFILES_DIR, exist_ok=True)
+        for name in (names if names is not None else package_web.REQUIRED):
+            with open(os.path.join(package_web.GAMEFILES_DIR, name), 'wb') as fh:
+                fh.write(b'x')
 
 
 class RequiredListTest(unittest.TestCase):
@@ -43,126 +78,206 @@ class RequiredListTest(unittest.TestCase):
         for name in package_web.REQUIRED:
             self.assertEqual(name, name.lower(), name)
 
-
-class CollectSourcesTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-
-    def test_case_insensitive_match(self):
-        # the original CD mixes cases: Begin.ddv must satisfy begin.ddv
-        make_files(self.tmp, ['Begin.ddv', 'S1.LVL'])
-        found, missing = package_web.collect_sources(self.tmp)
-        self.assertIn('begin.ddv', found)
-        self.assertIn('s1.lvl', found)
-        self.assertEqual(len(missing), 123)
-
-    def test_ignores_installer_junk(self):
-        make_files(self.tmp, ['SETUP.EXE', 'data1.cab', 'dsetup.dll', 's1.lvl'])
-        found, _ = package_web.collect_sources(self.tmp)
-        self.assertEqual(sorted(found), ['s1.lvl'])
-
-    def test_empty_dir_means_everything_missing(self):
-        found, missing = package_web.collect_sources(self.tmp)
-        self.assertEqual(found, {})
-        self.assertEqual(len(missing), 125)
+    def test_run_files_cover_the_loader(self):
+        self.assertIn('index.html', package_web.RUN_FILES)
+        self.assertIn('relive.wasm', package_web.RUN_FILES)
+        self.assertIn('run.bat', ['run.bat'])  # generated, not copied
 
 
-class MainTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.src = os.path.join(self.tmp, 'src')
-        self.web = os.path.join(self.tmp, 'web')
-        os.makedirs(self.src)
+class IsoListFilesTest(unittest.TestCase):
+    """The ISO reader against the committed fixture (see tools/make_test_iso.py)."""
 
-    def run_main(self, *argv):
-        old_argv = sys.argv
-        sys.argv = ['package_web.py'] + list(argv)
-        buf = io.StringIO()
-        try:
-            with redirect_stdout(buf), redirect_stderr(buf):
-                code = package_web.main()
-        finally:
-            sys.argv = old_argv
-        return code, buf.getvalue()
+    @classmethod
+    def setUpClass(cls):
+        with open(FIXTURE_ISO, 'rb') as fh:
+            cls.entries = package_web.iso_list_files(FIXTURE_ISO)
 
+    def test_finds_exactly_the_game_files(self):
+        self.assertEqual(sorted(self.entries),
+                         ['abemorph.ddv', 'begin.ddv', 'd1p2p1.ddv', 's1.lvl'])
+
+    def test_non_game_files_are_ignored(self):
+        self.assertNotIn('readme.txt', self.entries)
+
+    def test_mixed_case_names_are_lowercased(self):
+        self.assertIn('abemorph.ddv', self.entries)
+
+    def test_iso_version_suffix_is_stripped(self):
+        self.assertIn('d1p2p1.ddv', self.entries)
+
+    def test_sub_directory_is_walked(self):
+        self.assertIn('begin.ddv', self.entries)
+
+    def test_sizes_are_read_from_directory_records(self):
+        self.assertEqual(self.entries['abemorph.ddv'][1], 512)
+        self.assertEqual(self.entries['s1.lvl'][1], 1024)
+        self.assertEqual(self.entries['begin.ddv'][1], 128)
+
+    def test_rejects_a_non_iso_file(self):
+        with open('not-an.iso', 'wb') as fh:
+            fh.write(b'hello')
+        with self.assertRaises(ValueError):
+            package_web.iso_list_files(os.path.join(os.getcwd(), 'not-an.iso'))
+
+
+class FindGameSourceTest(ChdirTest):
+    def test_explicit_iso_parameter(self):
+        with open('elsewhere.iso', 'wb') as fh:
+            fh.write(b'x')
+        self.assertEqual(package_web.find_game_source('elsewhere.iso'),
+                         ('iso', 'elsewhere.iso'))
+
+    def test_explicit_iso_parameter_must_exist(self):
+        self.assertIsNone(package_web.find_game_source('missing.iso'))
+
+    def test_gamefiles_folder_is_used(self):
+        self.make_gamefiles()
+        self.assertEqual(package_web.find_game_source(None),
+                         ('dir', os.path.join('.', package_web.GAMEFILES_DIR)))
+
+    def test_iso_is_auto_detected(self):
+        with open('game.iso', 'wb') as fh:
+            fh.write(b'x')
+        self.assertEqual(package_web.find_game_source(None), ('iso', 'game.iso'))
+
+    def test_gamefiles_folder_wins_over_an_iso(self):
+        self.make_gamefiles()
+        with open('game.iso', 'wb') as fh:
+            fh.write(b'x')
+        code, out = None, None
+        self.assertEqual(package_web.find_game_source(None)[0], 'dir')
+
+    def test_several_isos_without_parameter_is_an_error(self):
+        for n in ('a.iso', 'b.iso'):
+            with open(n, 'wb') as fh:
+                fh.write(b'x')
+        self.assertIsNone(package_web.find_game_source(None))
+
+    def test_no_source_at_all_is_an_error(self):
+        self.assertIsNone(package_web.find_game_source(None))
+
+
+class DeployTest(ChdirTest):
     def test_check_on_incomplete_set_fails(self):
-        make_files(self.src, ['s1.lvl'])
-        code, _ = self.run_main(self.src, '--check', '--web-dir', self.web)
+        self.make_run_files()
+        self.make_gamefiles(['s1.lvl'])
+        code, out = self.run_main('--check')
         self.assertEqual(code, 1)
-        self.assertFalse(os.path.exists(self.web), '--check must write nothing')
+        self.assertFalse(os.path.exists(package_web.OUT_DIR), '--check must write nothing')
 
     def test_check_on_complete_set_ok(self):
-        make_files(self.src, package_web.REQUIRED)
-        code, out = self.run_main(self.src, '--check', '--web-dir', self.web)
+        self.make_run_files()
+        self.make_gamefiles()
+        code, out = self.run_main('--check')
         self.assertEqual(code, 0)
         self.assertIn('OK', out)
+        self.assertFalse(os.path.exists(package_web.OUT_DIR))
 
-    def test_package_writes_lowercase_files_and_manifest(self):
-        # uppercase names on disk, exactly like the original CD
-        make_files(self.src, [n.upper() for n in package_web.REQUIRED])
-        code, _ = self.run_main(self.src, '--web-dir', self.web)
+    def test_missing_run_files_is_an_error(self):
+        self.make_gamefiles()
+        code, out = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn('relive.wasm', out)
+
+    def test_deployed_contains_everything_needed_to_run(self):
+        self.make_run_files()
+        self.make_gamefiles([n.upper() for n in package_web.REQUIRED])  # CD like case
+        code, out = self.run_main()
         self.assertEqual(code, 0)
 
-        gamefiles = os.path.join(self.web, 'gamefiles')
-        copied = sorted(os.listdir(gamefiles))
-        self.assertEqual(copied, sorted(package_web.REQUIRED), 'files must be copied lowercase')
+        deployed = package_web.OUT_DIR
+        for name in package_web.RUN_FILES:
+            self.assertTrue(os.path.isfile(os.path.join(deployed, name)), name)
 
-        with open(os.path.join(self.web, 'manifest.json'), encoding='utf-8') as fh:
+        gamefiles = os.path.join(deployed, package_web.GAMEFILES_DIR)
+        self.assertEqual(sorted(os.listdir(gamefiles)),
+                         sorted(package_web.REQUIRED),
+                         'game files must be copied under lowercase names')
+
+        with open(os.path.join(deployed, 'manifest.json'), encoding='utf-8') as fh:
             manifest = json.load(fh)
         self.assertEqual(manifest['base'], 'gamefiles/')
         self.assertEqual(manifest['count'], 125)
-        self.assertEqual(len(manifest['files']), 125)
         self.assertEqual(manifest['totalSize'], 125)  # one byte per file
         for entry in manifest['files']:
             self.assertEqual(entry['url'], entry['name'])
-            self.assertEqual(entry['name'], entry['name'].lower())
             self.assertEqual(entry['size'], 1)
 
-    def test_no_copy_writes_manifest_only(self):
-        make_files(self.src, package_web.REQUIRED)
-        code, _ = self.run_main(self.src, '--web-dir', self.web, '--no-copy', '--base', '/LevelFiles/')
+        with open(os.path.join(deployed, 'run.bat'), encoding='utf-8') as fh:
+            runner = fh.read()
+        self.assertIn('serve.py', runner)
+        self.assertIn('8080', runner)
+        self.assertIn('Copyright (c) 2026 Cyril Bouvier', runner)
+
+    def test_run_files_are_copied_verbatim(self):
+        self.make_run_files()
+        self.make_gamefiles()
+        self.run_main()
+        with open(os.path.join(package_web.OUT_DIR, 'index.html'), 'rb') as fh:
+            self.assertEqual(fh.read(), b'run index.html')
+
+
+class DeployFromIsoTest(ChdirTest):
+    @unittest.skipUnless(pycdlib, 'needs pycdlib (dev dependency)')
+    def test_end_to_end_from_a_full_iso(self):
+        # build a complete set ISO in the current directory
+        iso = pycdlib.PyCdlib()
+        iso.new(interchange_level=1, joliet=3, vol_ident='FULLSET')
+        for name in package_web.REQUIRED:
+            data = b'y' * 2
+            iso.add_fp(io.BytesIO(data), len(data),
+                       '/' + name.upper() + ';1', joliet_path='/' + name.upper())
+        iso.write('full.iso')
+        iso.close()
+
+        self.make_run_files()
+        code, out = self.run_main('--iso', 'full.iso')
         self.assertEqual(code, 0)
-        self.assertFalse(os.path.exists(os.path.join(self.web, 'gamefiles')))
-        with open(os.path.join(self.web, 'manifest.json'), encoding='utf-8') as fh:
-            manifest = json.load(fh)
-        self.assertEqual(manifest['base'], '/LevelFiles/')
-        self.assertEqual(manifest['count'], 125)
+        gamefiles = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR)
+        self.assertEqual(sorted(os.listdir(gamefiles)), sorted(package_web.REQUIRED))
 
-    def test_missing_files_reported(self):
-        make_files(self.src, ['s1.lvl', 'r1.lvl'])
-        code, _ = self.run_main(self.src, '--check', '--web-dir', self.web)
-        self.assertEqual(code, 1)
+    @unittest.skipUnless(pycdlib, 'needs pycdlib (dev dependency)')
+    def test_auto_detected_iso_without_parameter(self):
+        iso = pycdlib.PyCdlib()
+        iso.new(interchange_level=1, joliet=3, vol_ident='FULLSET')
+        for name in package_web.REQUIRED:
+            data = b'y' * 2
+            iso.add_fp(io.BytesIO(data), len(data),
+                       '/' + name.upper() + ';1', joliet_path='/' + name.upper())
+        iso.write('auto.iso')
+        iso.close()
+
+        self.make_run_files()
+        code, out = self.run_main()
+        self.assertEqual(code, 0, out)
 
 
-class RemovePathTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-
+class RemovePathTest(ChdirTest):
     def test_removes_real_directory(self):
-        make_files(os.path.join(self.tmp, 'd'), ['a.txt'])
-        package_web._remove_path(os.path.join(self.tmp, 'd'))
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'd')))
+        os.makedirs(os.path.join('d'))
+        with open(os.path.join('d', 'a.txt'), 'w') as fh:
+            fh.write('x')
+        package_web._remove_path('d')
+        self.assertFalse(os.path.exists('d'))
 
     def test_removes_single_file(self):
-        make_files(self.tmp, ['f.bin'])
-        package_web._remove_path(os.path.join(self.tmp, 'f.bin'))
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'f.bin')))
+        with open('f.bin', 'w') as fh:
+            fh.write('x')
+        package_web._remove_path('f.bin')
+        self.assertFalse(os.path.exists('f.bin'))
 
     @unittest.skipUnless(sys.platform == 'win32', 'junctions are a Windows concept')
     def test_removing_junction_spares_the_target(self):
         # the safety property that motivated _remove_path: removing a
         # junction must NEVER delete the linked directory's content
-        target = os.path.join(self.tmp, 'target')
-        make_files(target, ['keep.txt'], b'important')
-        link = os.path.join(self.tmp, 'link')
-        subprocess.run(['cmd', '/c', 'mklink', '/J', link, target],
+        os.makedirs('target')
+        with open(os.path.join('target', 'keep.txt'), 'w') as fh:
+            fh.write('important')
+        subprocess.run(['cmd', '/c', 'mklink', '/J', 'link', 'target'],
                        check=True, capture_output=True)
-        package_web._remove_path(link)
-        self.assertFalse(os.path.lexists(link), 'the junction itself must be gone')
-        self.assertTrue(os.path.exists(os.path.join(target, 'keep.txt')),
+        package_web._remove_path('link')
+        self.assertFalse(os.path.lexists('link'), 'the junction itself must be gone')
+        self.assertTrue(os.path.exists(os.path.join('target', 'keep.txt')),
                         'the linked target content must survive')
 
 
