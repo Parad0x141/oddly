@@ -43,6 +43,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 
 # ---------------------------------------------------------------------------
@@ -292,6 +293,24 @@ def iso_list_files(iso_path):
 
 
 # ---------------------------------------------------------------------------
+# Build numbering
+# ---------------------------------------------------------------------------
+def build_number(explicit):
+    """The build number: the given value, or the git commit count of the
+    checkout this script belongs to. None when it cannot be determined."""
+    if explicit:
+        return str(explicit)
+    for where in (os.path.dirname(os.path.abspath(__file__)), os.getcwd()):
+        try:
+            out = subprocess.run(['git', '-C', where, 'rev-list', '--count', 'HEAD'],
+                                 capture_output=True, text=True, check=True)
+            return out.stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    return None
+
+
+# ---------------------------------------------------------------------------
 # Game file sources
 # ---------------------------------------------------------------------------
 def find_game_source(source_arg):
@@ -367,7 +386,7 @@ def check_run_files():
     return missing
 
 
-def build_deployed(entries, out_dir):
+def build_deployed(entries, out_dir, num=None):
     """Create the www deployment folder.
 
     The run files are moved in (the working folder is consumed). The game
@@ -378,7 +397,19 @@ def build_deployed(entries, out_dir):
 
     # 1. the run files are moved, not copied
     for name in RUN_FILES:
-        shutil.move(os.path.join('.', name), os.path.join(out_dir, name))
+        src = os.path.join('.', name)
+        dst = os.path.join(out_dir, name)
+        if name == 'index.html' and num:
+            # stamp the build number into the page title
+            with open(src, encoding='utf-8') as fh:
+                page = fh.read()
+            page = re.sub(r'<title>Oddly[^<]*</title>',
+                          '<title>Oddly [build%s]</title>' % num, page, count=1)
+            with open(dst, 'w', encoding='utf-8', newline='\n') as fh:
+                fh.write(page)
+            os.remove(src)
+        else:
+            shutil.move(src, dst)
 
     # 2. the game files, copied under their lowercase names
     manifest_files = []
@@ -405,6 +436,8 @@ def build_deployed(entries, out_dir):
         'totalSize': total,
         'files': manifest_files,
     }
+    if num:
+        manifest['build'] = num
     with open(os.path.join(out_dir, 'manifest.json'), 'w', encoding='utf-8') as fh:
         json.dump(manifest, fh, indent=1)
 
@@ -422,7 +455,15 @@ def main():
                          'or a .ISO image (auto detected in the current folder otherwise)')
     ap.add_argument('--check', action='store_true',
                     help='pre flight check only, write nothing')
+    ap.add_argument('--build', help='build number to stamp into www (default: the '
+                                    'git commit count of this checkout)')
     args = ap.parse_args()
+
+    num = build_number(args.build)
+    if num:
+        print('build number: %s' % num)
+    else:
+        print('note: no build number (no git checkout found), pass --build N to stamp one')
 
     source = find_game_source(args.source)
     if not source:
@@ -463,8 +504,10 @@ def main():
         print('OK: complete set, ready to deploy.')
         return 0
 
-    total = build_deployed(entries, OUT_DIR)
+    total = build_deployed(entries, OUT_DIR, num)
     print('created  : %s/' % OUT_DIR)
+    if num:
+        print('  build     : build%s (stamped in the page title and manifest)' % num)
     print('  run files : %s (moved)' % ', '.join(RUN_FILES))
     print('  gamefiles : %d files copied -> %s/%s' % (len(REQUIRED), OUT_DIR, GAMEFILES_DIR))
     print('  manifest  : %s/manifest.json' % OUT_DIR)

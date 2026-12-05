@@ -55,8 +55,10 @@ class ChdirTest(unittest.TestCase):
 
     def make_run_files(self):
         for name in package_web.RUN_FILES:
-            with open(name, 'wb') as fh:
-                fh.write(b'run ' + name.encode())
+            body = ('<html><head><title>Oddly</title></head></html>'
+                    if name == 'index.html' else 'run ' + name)
+            with open(name, 'w', encoding='utf-8') as fh:
+                fh.write(body)
 
     def make_gamefiles(self, names=None):
         os.makedirs(package_web.GAMEFILES_DIR, exist_ok=True)
@@ -222,10 +224,28 @@ class DeployTest(ChdirTest):
         self.make_run_files()
         self.make_gamefiles()
         self.run_main()
-        with open(os.path.join(package_web.OUT_DIR, 'index.html'), 'rb') as fh:
-            self.assertEqual(fh.read(), b'run index.html')
+        with open(os.path.join(package_web.OUT_DIR, 'app.js'), 'rb') as fh:
+            self.assertEqual(fh.read(), b'run app.js')
         for name in package_web.RUN_FILES:
             self.assertFalse(os.path.exists(name), name + ' must be gone from the source')
+
+    def test_build_number_is_stamped(self):
+        self.make_run_files()
+        self.make_gamefiles()
+        code, out = self.run_main('--build', '42')
+        self.assertEqual(code, 0)
+        self.assertIn('build42', out)
+        with open(os.path.join(package_web.OUT_DIR, 'index.html'), encoding='utf-8') as fh:
+            self.assertIn('<title>Oddly [build42]</title>', fh.read())
+        with open(os.path.join(package_web.OUT_DIR, 'manifest.json'), encoding='utf-8') as fh:
+            self.assertEqual(json.load(fh)['build'], '42')
+
+    def test_build_number_falls_back_to_the_git_commit_count(self):
+        num = package_web.build_number(None)
+        # the tests run from a checkout: git knows the count
+        self.assertIsNotNone(num)
+        self.assertTrue(num.isdigit(), num)
+        self.assertEqual(package_web.build_number('7'), '7', 'explicit wins')
 
     def test_second_run_is_a_clear_error(self):
         self.make_run_files()
