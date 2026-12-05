@@ -397,15 +397,17 @@
     // ============================================================
     var DB_NAME = 'relive-gamefiles';
     var STORE = 'files';
+    var SAVE_STORE = 'saves';
     var idbConn = null;   // single shared connection, closed before deleting
 
     function idbOpen() {
       if (idbConn) return Promise.resolve(idbConn);
       return new Promise(function (res, rej) {
-        var rq = indexedDB.open(DB_NAME, 1);
+        var rq = indexedDB.open(DB_NAME, 2);
         rq.onupgradeneeded = function () {
           var db = rq.result;
           if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'name' });
+          if (!db.objectStoreNames.contains(SAVE_STORE)) db.createObjectStore(SAVE_STORE, { keyPath: 'name' });
         };
         rq.onsuccess = function () {
           idbConn = rq.result;
@@ -463,14 +465,38 @@
       });
     }
 
-    function idbClear() {
-      // deleteDatabase() blocks while any connection is open — close ours first
-      idbClose();
-      return new Promise(function (res, rej) {
-        var rq = indexedDB.deleteDatabase(DB_NAME);
-        rq.onsuccess = function () { res(); };
-        rq.onerror = function () { rej(rq.error); };
-        rq.onblocked = function () { rej(new Error('cache deletion blocked by another tab')); };
+    function idbClearStore(store) {
+      return idbOpen().then(function (db) {
+        return new Promise(function (res, rej) {
+          var tx = db.transaction(store, 'readwrite');
+          tx.objectStore(store).clear();
+          tx.oncomplete = function () { res(); };
+          tx.onerror = function () { rej(tx.error); };
+          tx.onabort = function () { rej(tx.error); };
+        });
+      });
+    }
+
+    function idbSavePut(rec) {
+      return idbOpen().then(function (db) {
+        return new Promise(function (res, rej) {
+          var tx = db.transaction(SAVE_STORE, 'readwrite');
+          tx.objectStore(SAVE_STORE).put(rec);
+          tx.oncomplete = function () { res(); };
+          tx.onerror = function () { rej(tx.error); };
+          tx.onabort = function () { rej(tx.error); };
+        });
+      });
+    }
+
+    function idbSaveGetAll() {
+      return idbOpen().then(function (db) {
+        return new Promise(function (res, rej) {
+          var tx = db.transaction(SAVE_STORE, 'readonly');
+          var rq = tx.objectStore(SAVE_STORE).getAll();
+          rq.onsuccess = function () { res(rq.result || []); };
+          rq.onerror = function () { rej(rq.error); };
+        });
       });
     }
 
@@ -804,6 +830,65 @@
     });
 
     // ============================================================
+    //  saves persistence. The engine writes <name>.sav files into
+    //  MEMFS (/game) through plain fopen, and MEMFS does not survive a
+    //  reload. They are mirrored into IndexedDB and restored before the
+    //  engine starts, so saves survive page reloads. Save names are kept
+    //  exactly as the game writes them (the load menu enumerates them).
+    // ============================================================
+    var saveStamps = Object.create(null);   // name -> 'mtime:size' already stored
+
+    function persistSaves() {
+      if (!started || !Module.FS) return;
+      var names;
+      try { names = Module.FS.readdir('/game'); } catch (e) { return; }
+      names.forEach(function (n) {
+        if (!/\.sav$/i.test(n)) return;
+        try {
+          var st = Module.FS.stat('/game/' + n);
+          var stamp = String(st.mtime.getTime()) + ':' + st.size;
+          if (saveStamps[n] === stamp) return;
+          var data = Module.FS.readFile('/game/' + n);
+          idbSavePut({
+            name: n,
+            stamp: stamp,
+            data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+          }).then(function () {
+            saveStamps[n] = stamp;
+            log('[saves] stored in the local database: ' + n);
+          }).catch(function (e) {
+            log('[saves] could not store ' + n + ': ' + e);
+          });
+        } catch (e) { /* file vanished during the scan */ }
+      });
+    }
+
+    function restoreSaves() {
+      return idbSaveGetAll().then(function (recs) {
+        var restored = 0;
+        recs.forEach(function (rec) {
+          try {
+            writeGameFile(rec.name, new Uint8Array(rec.data));
+            saveStamps[rec.name] = rec.stamp;
+            restored++;
+          } catch (e) {
+            log('[saves] could not restore ' + rec.name + ': ' + e);
+          }
+        });
+        if (restored) log('[saves] restored ' + restored + ' save(s) from the local database');
+      }).catch(function (e) {
+        log('[saves] restore failed: ' + e);
+      });
+    }
+
+    // saves are tiny (8 KiB), a one second poll keeps the loss window minimal
+    setInterval(persistSaves, 1000);
+    window.addEventListener('pagehide', persistSaves);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') persistSaves();
+    });
+
+    // ============================================================
     //  start — only ever called once, only with every file in place
     // ============================================================
     function startGame() {
@@ -816,12 +901,14 @@
       ensureGameDir();
       hideProgress();
       setStatus('Game running.', '');
-      try {
-        Module.callMain(['AO']);
-      } catch (e) {
-        setStatus('Startup error: ' + e, 'err');
-        log('Startup error: ' + e);
-      }
+      restoreSaves().then(function () {
+        try {
+          Module.callMain(['AO']);
+        } catch (e) {
+          setStatus('Startup error: ' + e, 'err');
+          log('Startup error: ' + e);
+        }
+      });
     }
 
     btnFetch.addEventListener('click', function () {
@@ -862,10 +949,10 @@
 
       try { clearGameDir(); } catch (e) { log('MEMFS clear failed: ' + e); }
 
-      idbClear()
+      idbClearStore(STORE)
         .then(function () {
-          setStatus('Local cache cleared.', '');
-          log('Local cache cleared.');
+          setStatus('Game files cache cleared. Saves are kept.', '');
+          log('Game files cache cleared. Saves are kept.');
           updateFetchBtn();
         })
         .catch(function (e) {
