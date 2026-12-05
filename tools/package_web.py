@@ -1,37 +1,41 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cyril Bouvier (parad0x141)
 # SPDX-License-Identifier: MIT
-"""package_web.py - build a self contained deployment folder.
+"""package_web.py - a self contained deployment tool.
 
-Contract: run this from the folder that holds everything.
+It does not build anything: give it the built run files plus your own
+game files, and it produces a folder you can drop onto any HTTP server.
 
-Expected in the current directory:
+Contract: put this script in a folder, any name, together with the run
+files (index.html, iso.js, app.js, relive.js, relive.wasm, serve.py).
+Next to them, at your choice, either:
 
-  * the built run files: index.html, iso.js, app.js, relive.js,
-    relive.wasm and serve.py;
-  * the game files, either:
-      - an original CD .ISO image (auto detected here, or pointed to with
-        --iso when it lives somewhere else), or
-      - a folder named "gamefiles" holding the .LVL/.DDV files.
-    A "gamefiles" folder wins when both are present; pass --iso to force
-    the image.
+  * a folder named "gamefiles" holding the .LVL/.DDV files, or
+  * a path given on the command line: the drive of your mounted CD image,
+    a folder with the files, or the .ISO image itself.
 
-Produced:
-
-  * ./deployed/ containing the run files, gamefiles/ (the 125 game files
-    under their lowercase names), manifest.json and run.bat (which starts
-    the HTTP server). Deploy or zip that folder and it runs.
+When everything is there (the run files complete, and the 125 game files
+found and valid), the tool writes a "www" folder, named like the document
+folders of web servers so there is no way to get it wrong. It holds the
+runtime and the game files the loader needs. Drag and drop the CONTENTS
+of www onto your HTTP server and it works. run.bat is also generated to
+play locally.
 
 Checks: the 125 canonical files (14 levels + 111 cutscenes) must all be
 found, case insensitive. An incomplete set is refused: the engine
 silently skips missing cutscenes and would break the game order.
 
 Usage:
-    python package_web.py            # build ./deployed
-    python package_web.py --check    # pre flight check only
-    python package_web.py --iso "path/to/Abe.iso"   # image elsewhere
+    python package_web.py                       # gamefiles/ or one .ISO here
+    python package_web.py "D:"                  # mounted CD drive
+    python package_web.py "path/to/Abe.iso"     # the image itself
+    python package_web.py --check               # pre flight check only
 
-Exit codes: 0 = deployment ready (or check ok), 1 = error.
+The run files are MOVED into www (the working folder is consumed). The
+game files are COPIED out of their source, which may be a read only
+mounted image.
+
+Exit codes: 0 = www ready (or check ok), 1 = error.
 """
 import argparse
 import json
@@ -185,7 +189,7 @@ assert sum(1 for n in REQUIRED if n.endswith('.ddv')) == 111, 'REQUIRED must lis
 # ---------------------------------------------------------------------------
 RUN_FILES = ['index.html', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'serve.py']
 
-OUT_DIR = 'deployed'
+OUT_DIR = 'www'
 GAMEFILES_DIR = 'gamefiles'
 ISO_SECTOR = 2048
 
@@ -290,34 +294,37 @@ def iso_list_files(iso_path):
 # ---------------------------------------------------------------------------
 # Game file sources
 # ---------------------------------------------------------------------------
-def find_game_source(iso_arg):
+def find_game_source(source_arg):
     """Resolve where the game files come from. Returns ('iso', path) or
-    ('dir', path)."""
-    if iso_arg:
-        if not os.path.isfile(iso_arg):
-            print('ERROR: no such ISO image: %s' % iso_arg, file=sys.stderr)
-            return None
-        return ('iso', iso_arg)
+    ('dir', path). The argument may be a mounted drive, any folder, or a
+    .ISO image."""
+    if source_arg:
+        if os.path.isdir(source_arg):
+            return ('dir', source_arg)
+        if os.path.isfile(source_arg):
+            return ('iso', source_arg)
+        print('ERROR: no such path: %s' % source_arg, file=sys.stderr)
+        return None
 
     gamefiles = os.path.join('.', GAMEFILES_DIR)
     if os.path.isdir(gamefiles):
         images = sorted(n for n in os.listdir('.') if n.lower().endswith('.iso'))
         if images:
-            print('note: ./%s found, using it (pass --iso "%s" to force the image)'
-                  % (GAMEFILES_DIR, images[0]))
+            print('note: ./%s found, using it (pass the image path to force it)'
+                  % GAMEFILES_DIR)
         return ('dir', gamefiles)
 
     images = sorted(n for n in os.listdir('.') if n.lower().endswith('.iso'))
     if len(images) == 1:
         return ('iso', images[0])
     if len(images) > 1:
-        print('ERROR: several ISO images here (%s): pick one with --iso'
+        print('ERROR: several ISO images here (%s): pass the one to use'
               % ', '.join(images), file=sys.stderr)
         return None
 
-    print('ERROR: no game files source: provide an ISO image in this folder '
-          '(or --iso <image>), or a "%s" folder with the .LVL/.DDV files.'
-          % GAMEFILES_DIR, file=sys.stderr)
+    print('ERROR: no game files source: provide a "%s" folder with the '
+          '.LVL/.DDV files, or the path of your mounted CD image (or its '
+          '.ISO file).' % GAMEFILES_DIR, file=sys.stderr)
     return None
 
 
@@ -361,15 +368,19 @@ def check_run_files():
 
 
 def build_deployed(entries, out_dir):
-    """Create the self contained deployment folder."""
+    """Create the www deployment folder.
+
+    The run files are moved in (the working folder is consumed). The game
+    files are copied out of their source, which may be a read only mounted
+    image."""
     _remove_path(out_dir)             # old dir or junction, never its target
     os.makedirs(os.path.join(out_dir, GAMEFILES_DIR))
 
-    # 1. the run files, straight copies
+    # 1. the run files are moved, not copied
     for name in RUN_FILES:
-        shutil.copy2(os.path.join('.', name), os.path.join(out_dir, name))
+        shutil.move(os.path.join('.', name), os.path.join(out_dir, name))
 
-    # 2. the game files, under their lowercase names
+    # 2. the game files, copied under their lowercase names
     manifest_files = []
     total = 0
     for name in REQUIRED:
@@ -405,14 +416,15 @@ def build_deployed(entries, out_dir):
 
 
 def main():
-    ap = argparse.ArgumentParser(description='Build a self contained deployment folder.')
-    ap.add_argument('--iso', help='path to the game CD .ISO image (auto detected in '
-                                 'the current folder otherwise)')
+    ap = argparse.ArgumentParser(description='Build a self contained www deployment folder.')
+    ap.add_argument('source', nargs='?',
+                    help='where the game files are: a mounted CD drive, a folder, '
+                         'or a .ISO image (auto detected in the current folder otherwise)')
     ap.add_argument('--check', action='store_true',
                     help='pre flight check only, write nothing')
     args = ap.parse_args()
 
-    source = find_game_source(args.iso)
+    source = find_game_source(args.source)
     if not source:
         return 1
 
@@ -452,13 +464,14 @@ def main():
         return 0
 
     total = build_deployed(entries, OUT_DIR)
-    print('deployed : %s/' % OUT_DIR)
-    print('  run files : %s' % ', '.join(RUN_FILES))
-    print('  gamefiles : %d files -> %s/%s' % (len(REQUIRED), OUT_DIR, GAMEFILES_DIR))
+    print('created  : %s/' % OUT_DIR)
+    print('  run files : %s (moved)' % ', '.join(RUN_FILES))
+    print('  gamefiles : %d files copied -> %s/%s' % (len(REQUIRED), OUT_DIR, GAMEFILES_DIR))
     print('  manifest  : %s/manifest.json' % OUT_DIR)
-    print('  runner    : %s/run.bat' % OUT_DIR)
+    print('  runner    : %s/run.bat (local play)' % OUT_DIR)
     print('total    : %.1f MiB' % (total / 1048576))
-    print('READY: run %s/run.bat and open http://localhost:8080' % OUT_DIR)
+    print('READY: drag and drop the CONTENTS of %s onto your HTTP server, '
+          'or run %s/run.bat to play locally.' % (OUT_DIR, OUT_DIR))
     return 0
 
 

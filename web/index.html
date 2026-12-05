@@ -141,10 +141,6 @@
   }
   #status.err { color: var(--red); }
   #status.busy { color: var(--amber); }
-  #buildtag {
-    font-size: 10.5px; color: var(--muted); opacity: .55; text-align: center;
-    letter-spacing: 1.5px; text-transform: uppercase;
-  }
 
   /* ============================================================
      The canvas MUST be visible before the game starts: SDL3 sizes its
@@ -262,7 +258,6 @@
     </div>
 
     <div id="status">Waiting for the game files…</div>
-    <div id="buildtag">build 2026-12-04 — canvas-guard</div>
   </div>
 
   <div id="stage">
@@ -276,9 +271,11 @@
   </div>
 
   <footer class="credits">
-    Game engine <a href="https://aliveteam.github.io/">R.E.L.I.V.E.</a>
-    © <a href="https://github.com/AliveTeam">Alive Team</a>
-    · <a href="https://github.com/AliveTeam/alive_reversing">project on GitHub</a>
+    <div>Oddly © 2026 Cyril Bouvier (parad0x141)
+      · <a href="https://github.com/Parad0x141/oddly">Parad0x141/oddly</a></div>
+    <div>Game engine <a href="https://aliveteam.github.io/">R.E.L.I.V.E.</a>
+      © <a href="https://github.com/AliveTeam">Alive Team</a>
+      · <a href="https://github.com/AliveTeam/alive_reversing">project on GitHub</a></div>
   </footer>
 
   <div id="overlay" hidden>

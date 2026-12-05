@@ -121,14 +121,19 @@ class IsoListFilesTest(unittest.TestCase):
 
 
 class FindGameSourceTest(ChdirTest):
-    def test_explicit_iso_parameter(self):
+    def test_explicit_folder_path(self):
+        # a mounted CD drive or any folder given on the command line
+        os.makedirs('D_drive')
+        self.assertEqual(package_web.find_game_source('D_drive'), ('dir', 'D_drive'))
+
+    def test_explicit_iso_file_path(self):
         with open('elsewhere.iso', 'wb') as fh:
             fh.write(b'x')
         self.assertEqual(package_web.find_game_source('elsewhere.iso'),
                          ('iso', 'elsewhere.iso'))
 
-    def test_explicit_iso_parameter_must_exist(self):
-        self.assertIsNone(package_web.find_game_source('missing.iso'))
+    def test_explicit_path_must_exist(self):
+        self.assertIsNone(package_web.find_game_source('missing'))
 
     def test_gamefiles_folder_is_used(self):
         self.make_gamefiles()
@@ -188,6 +193,10 @@ class DeployTest(ChdirTest):
         deployed = package_web.OUT_DIR
         for name in package_web.RUN_FILES:
             self.assertTrue(os.path.isfile(os.path.join(deployed, name)), name)
+        self.assertFalse(os.path.exists('index.html'),
+                         'run files must be moved, not copied')
+        self.assertTrue(os.path.isdir(package_web.GAMEFILES_DIR),
+                        'the game files source folder must be preserved')
 
         gamefiles = os.path.join(deployed, package_web.GAMEFILES_DIR)
         self.assertEqual(sorted(os.listdir(gamefiles)),
@@ -209,12 +218,22 @@ class DeployTest(ChdirTest):
         self.assertIn('8080', runner)
         self.assertIn('Copyright (c) 2026 Cyril Bouvier', runner)
 
-    def test_run_files_are_copied_verbatim(self):
+    def test_run_files_are_moved_not_copied(self):
         self.make_run_files()
         self.make_gamefiles()
         self.run_main()
         with open(os.path.join(package_web.OUT_DIR, 'index.html'), 'rb') as fh:
             self.assertEqual(fh.read(), b'run index.html')
+        for name in package_web.RUN_FILES:
+            self.assertFalse(os.path.exists(name), name + ' must be gone from the source')
+
+    def test_second_run_is_a_clear_error(self):
+        self.make_run_files()
+        self.make_gamefiles()
+        self.assertEqual(self.run_main()[0], 0)
+        code, out = self.run_main()
+        self.assertEqual(code, 1, 'the run files were consumed by the first run')
+        self.assertIn('run the engine build first', out.lower())
 
 
 class DeployFromIsoTest(ChdirTest):
@@ -231,10 +250,11 @@ class DeployFromIsoTest(ChdirTest):
         iso.close()
 
         self.make_run_files()
-        code, out = self.run_main('--iso', 'full.iso')
+        code, out = self.run_main('full.iso')
         self.assertEqual(code, 0)
         gamefiles = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR)
         self.assertEqual(sorted(os.listdir(gamefiles)), sorted(package_web.REQUIRED))
+        self.assertTrue(os.path.isfile('full.iso'), 'the image is the archive, it stays')
 
     @unittest.skipUnless(pycdlib, 'needs pycdlib (dev dependency)')
     def test_auto_detected_iso_without_parameter(self):
