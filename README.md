@@ -1,4 +1,4 @@
-# Oddly
+<h1 align="center"><img src="web/oddly-logo.webp" alt="Oddly" width="640"></h1>
 
 **Oddworld: Abe's Oddysee (1997), in your browser.**
 *No installer, no client, no upload. Just Abe in a tab.*
@@ -41,6 +41,8 @@ cd oddly
 ```
 
 It installs the Emscripten SDK if needed, builds the SDL3 port, and compiles the engine. The result lands in `web/` (`relive.js` and `relive.wasm`).
+
+On Windows, open PowerShell as administrator: the tool installs then run without UAC prompts. If the script policy blocks scripts, launch it with `powershell -ExecutionPolicy Bypass -File bootstrap.ps1`.
 
 ### Step by step
 
