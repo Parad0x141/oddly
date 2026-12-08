@@ -39,6 +39,33 @@
     function hideProgress() { progressWrap.style.display = 'none'; }
 
     // ============================================================
+    //  side drawer: the page panel holding the game file actions and
+    //  the page tools. Only the display filters live around the game
+    //  frame, everything else waits in the drawer.
+    // ============================================================
+    var drawerEl = document.getElementById('drawer');
+    var drawerScrim = document.getElementById('drawerScrim');
+
+    function drawerOpen() { return drawerEl.classList.contains('open'); }
+
+    function openDrawer() {
+      drawerEl.classList.add('open');
+      drawerScrim.hidden = false;
+    }
+
+    function closeDrawer() {
+      drawerEl.classList.remove('open');
+      drawerScrim.hidden = true;
+    }
+
+    document.getElementById('btnMenu').addEventListener('click', function () {
+      if (drawerOpen()) closeDrawer(); else openDrawer();
+    });
+    document.getElementById('btnDrawerClose').addEventListener('click', closeDrawer);
+    drawerScrim.addEventListener('click', closeDrawer);
+    openDrawer();  // choosing the game files is always the first thing to do
+
+    // ============================================================
     //  log buffer + detached console window
     // ============================================================
     var MAX_LINES = 5000;
@@ -914,6 +941,7 @@
       btnClear.disabled = true;      // MEMFS is in use by the running game
       ensureGameDir();
       hideProgress();
+      closeDrawer();                  // the page steps aside for the game
       setStatus('Game running.', '');
       restoreSaves().then(function () {
         try {
@@ -1021,6 +1049,14 @@
     }
 
     window.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && drawerOpen()) {
+        // The drawer is page chrome: Esc closes it and stays out of the
+        // game entirely (no pause menu toggled behind it).
+        if (!ev.repeat) closeDrawer();
+        ev.stopImmediatePropagation();
+        ev.preventDefault();
+        return;
+      }
       if (!started) return;
       if (ev.key === 'Escape') {
         // Forwarded to the game unconditionally: only the overlay's own
