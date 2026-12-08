@@ -216,7 +216,7 @@ class DeployTest(ChdirTest):
 
         with open(os.path.join(deployed, 'run.bat'), encoding='utf-8') as fh:
             runner = fh.read()
-        self.assertIn('serve.py', runner)
+        self.assertIn('run_local_server.py', runner)
         self.assertIn('8080', runner)
         self.assertIn('Copyright (c) 2026 Cyril Bouvier', runner)
 
@@ -228,6 +228,23 @@ class DeployTest(ChdirTest):
             self.assertEqual(fh.read(), b'run app.js')
         for name in package_web.RUN_FILES:
             self.assertFalse(os.path.exists(name), name + ' must be gone from the source')
+
+    def test_upload_safe_names_disguise_the_extensions(self):
+        # for hosts that refuse .lvl or .ddv: the server name carries .bin,
+        # the name the engine gets in memory stays real
+        self.make_run_files()
+        self.make_gamefiles()
+        code, out = self.run_main('--upload-safe')
+        self.assertEqual(code, 0)
+        gamefiles = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR)
+        names = sorted(os.listdir(gamefiles))
+        self.assertTrue(all(n.endswith('.bin') for n in names), names[:3])
+        with open(os.path.join(package_web.OUT_DIR, 'manifest.json'), encoding='utf-8') as fh:
+            manifest = json.load(fh)
+        first = manifest['files'][0]
+        self.assertEqual(first['url'], first['name'] + '.bin')
+        self.assertEqual(first['name'], package_web.REQUIRED[0])
+        self.assertIn('naming', out)
 
     def test_build_number_is_stamped(self):
         self.make_run_files()

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cyril Bouvier (parad0x141)
 # SPDX-License-Identifier: MIT
-"""serve.py - static server for the web build with revalidation-friendly headers.
+"""run_local_server.py: static server for the web build with revalidation friendly headers.
 
 python -m http.server sends no Cache-Control, so browsers apply heuristic
 caching (10% of the file age): a stale index.html/relive.js/relive.wasm can be
 served for hours after a rebuild. This sends 'Cache-Control: no-cache' so the
 browser always revalidates with If-Modified-Since (cheap 304s, no stale files).
 
-Usage: python serve.py [port]     (default 8080)
+Usage: python run_local_server.py [port]     (default 8080)
 """
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer

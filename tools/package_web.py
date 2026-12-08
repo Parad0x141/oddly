@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cyril Bouvier (parad0x141)
 # SPDX-License-Identifier: MIT
-"""package_web.py - a self contained deployment tool.
+"""package_web.py: a self contained deployment tool.
 
 It does not build anything: give it the built run files plus your own
 game files, and it produces a folder you can drop onto any HTTP server.
 
 Contract: put this script in a folder, any name, together with the run
-files (index.html, iso.js, app.js, relive.js, relive.wasm, serve.py).
+files (index.html, iso.js, app.js, relive.js, relive.wasm, run_local_server.py).
 Next to them, at your choice, either:
 
   * a folder named "gamefiles" holding the .LVL/.DDV files, or
@@ -178,7 +178,7 @@ REQUIRED = [
     'xaosopen.ddv',
 ]
 
-# Guards against hand-editing mistakes in the list above.
+# Guards against hand editing mistakes in the list above.
 assert len(REQUIRED) == len(set(REQUIRED)), 'duplicate entry in REQUIRED'
 assert len(REQUIRED) == 125, 'REQUIRED must list exactly 125 files'
 assert sum(1 for n in REQUIRED if n.endswith('.lvl')) == 14, 'REQUIRED must list 14 levels'
@@ -188,7 +188,7 @@ assert sum(1 for n in REQUIRED if n.endswith('.ddv')) == 111, 'REQUIRED must lis
 # The built run files, expected in the current directory. Any folder holding
 # this set works: this tool never assumes a particular build layout.
 # ---------------------------------------------------------------------------
-RUN_FILES = ['index.html', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'serve.py']
+RUN_FILES = ['index.html', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'run_local_server.py']
 
 OUT_DIR = 'www'
 GAMEFILES_DIR = 'gamefiles'
@@ -377,7 +377,7 @@ RUN_BAT = (
     'rem SPDX-License-Identifier: MIT\r\n'
     'cd /d "%~dp0"\r\n'
     'echo Serving %CD% on http://localhost:8080\r\n'
-    'python serve.py 8080\r\n'
+    'python run_local_server.py 8080\r\n'
 )
 
 
@@ -386,12 +386,14 @@ def check_run_files():
     return missing
 
 
-def build_deployed(entries, out_dir, num=None):
+def build_deployed(entries, out_dir, num=None, upload_safe=False):
     """Create the www deployment folder.
 
     The run files are moved in (the working folder is consumed). The game
     files are copied out of their source, which may be a read only mounted
-    image."""
+    image. With upload_safe the server names get a .bin suffix so picky
+    hosts that refuse .lvl or .ddv still accept them: the manifest keeps
+    both names, the loader fetches the url and stores the name in memory."""
     _remove_path(out_dir)             # old dir or junction, never its target
     os.makedirs(os.path.join(out_dir, GAMEFILES_DIR))
 
@@ -415,7 +417,11 @@ def build_deployed(entries, out_dir, num=None):
     manifest_files = []
     total = 0
     for name in REQUIRED:
-        dst = os.path.join(out_dir, GAMEFILES_DIR, name)  # lowercase url = memfs name
+        # the manifest separates the server name (url) from the name the
+        # engine expects in memory: with upload_safe the files travel as
+        # .bin, so hosts that refuse .lvl or .ddv still accept them
+        server_name = name + '.bin' if upload_safe else name
+        dst = os.path.join(out_dir, GAMEFILES_DIR, server_name)  # lowercase = memfs name
         if 'dir' in entries:
             shutil.copy2(entries['dir'][name], dst)
         else:
@@ -427,7 +433,7 @@ def build_deployed(entries, out_dir, num=None):
                 fp.write(data)
         size = os.path.getsize(dst)
         total += size
-        manifest_files.append({'url': name, 'name': name, 'size': size})
+        manifest_files.append({'url': server_name, 'name': name, 'size': size})
 
     # 3. the manifest the loader reads
     manifest = {
@@ -457,6 +463,10 @@ def main():
                     help='pre flight check only, write nothing')
     ap.add_argument('--build', help='build number to stamp into www (default: the '
                                     'git commit count of this checkout)')
+    ap.add_argument('--upload-safe', action='store_true',
+                    help='name the game files with a .bin suffix on the server, '
+                         'for hosts that refuse .lvl or .ddv (the loader keeps '
+                         'the real names in memory)')
     args = ap.parse_args()
 
     num = build_number(args.build)
@@ -504,10 +514,12 @@ def main():
         print('OK: complete set, ready to deploy.')
         return 0
 
-    total = build_deployed(entries, OUT_DIR, num)
+    total = build_deployed(entries, OUT_DIR, num, args.upload_safe)
     print('created  : %s/' % OUT_DIR)
     if num:
         print('  build     : build%s (stamped in the page title and manifest)' % num)
+    if args.upload_safe:
+        print('  naming    : game files are *.lvl.bin / *.ddv.bin on the server')
     print('  run files : %s (moved)' % ', '.join(RUN_FILES))
     print('  gamefiles : %d files copied -> %s/%s' % (len(REQUIRED), OUT_DIR, GAMEFILES_DIR))
     print('  manifest  : %s/manifest.json' % OUT_DIR)

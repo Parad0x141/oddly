@@ -178,8 +178,8 @@
     window.addEventListener('resize', applyFullscreenScale);
 
     // ============================================================
-    //  display filters — WebGL post-process over the SDL canvas.
-    //  Original shaders, no third-party code: Native (no WebGL at all,
+    //  display filters: WebGL post processing over the SDL canvas.
+    //  Original shaders, no third party code: Native (no WebGL at all,
     //  zero overhead), Smooth (bilinear), Scanlines and CRT (curvature +
     //  scanlines + vignette). The choice is persisted in localStorage.
     //  #screen overlays #canvas; SDL keeps rendering into #canvas untouched.
@@ -188,7 +188,7 @@
     var btnFilter = document.getElementById('btnFilter');
     var ovFilterBtn = document.getElementById('ovFilter');
 
-    // Pre-create the GL context for the SDL canvas with preserveDrawingBuffer
+    // Create the GL context up front for the SDL canvas with preserveDrawingBuffer
     // and hand it to the engine (Module.preinitializedWebGLContext, the
     // supported Emscripten hook). SDL's own context would clear its drawing
     // buffer after every present, so the filter's texture reads would return
@@ -293,7 +293,7 @@
 
     function sizeScreenCanvas() {
       // Output backing follows the current display scale so the filtered
-      // image stays crisp in fullscreen (the wrapper is transform-scaled).
+      // image stays crisp in fullscreen (the wrapper scales it with a transform).
       var k = 1;
       if (document.fullscreenElement) {
         k = Math.min(window.innerWidth / 640, window.innerHeight / 480);
@@ -560,7 +560,7 @@
 
     // ============================================================
     //  remote mode: download everything, then start. No streaming, no
-    //  partial start — a missing .DDV would be skipped silently by the
+    //  partial start: a missing .DDV would be skipped silently by the
     //  engine and break the intended order of cutscenes/levels.
     // ============================================================
     var manifest = null;
@@ -700,11 +700,11 @@
                     reused++;
                     stage(new Uint8Array(rec.data));
                   } else {
-                    return downloadOne(f).then(stage);
+                    return downloadOneWithRetry(f).then(stage);
                   }
                 });
               }
-              return downloadOne(f).then(stage);
+              return downloadOneWithRetry(f).then(stage);
             });
           });
           return chain;
@@ -716,6 +716,20 @@
                     (m.count - reused) + ' downloaded). Starting…', 'busy');
           startGame();
         });
+    }
+
+    function downloadOneWithRetry(f) {
+      // free hosts like to drop long transfers: try again before giving up
+      var attempts = 3;
+      function tryOnce(n) {
+        return downloadOne(f).catch(function (e) {
+          if (n >= attempts) { throw e; }
+          log('[download] retrying ' + f.name + ' (' + n + '/' + attempts + '): ' + e);
+          return new Promise(function (res) { setTimeout(res, 1000); })
+            .then(function () { return tryOnce(n + 1); });
+        });
+      }
+      return tryOnce(1);
     }
 
     function downloadOne(f) {
@@ -889,7 +903,7 @@
     });
 
     // ============================================================
-    //  start — only ever called once, only with every file in place
+    //  start: only ever called once, only with every file in place
     // ============================================================
     function startGame() {
       if (started) return;
@@ -936,7 +950,7 @@
     });
 
     // ============================================================
-    //  clear cache — wipes the IndexedDB download cache and the files
+    //  clear cache: wipes the IndexedDB download cache and the files
     //  already staged in MEMFS, so a fresh download becomes possible
     // ============================================================
     btnClear.addEventListener('click', function () {
@@ -963,7 +977,7 @@
     });
 
     // ============================================================
-    //  overlay menu (Esc) — pure input routing, zero engine patch:
+    //  overlay menu (Esc): pure input routing, zero engine patch:
     //    · Esc is NEVER swallowed: the game toggles its own pause menu
     //      (PauseMenu runs its nested loop, audio stops on SND_StopAll),
     //      and this overlay toggles at the same time.
@@ -1009,8 +1023,8 @@
     window.addEventListener('keydown', function (ev) {
       if (!started) return;
       if (ev.key === 'Escape') {
-        // Forwarded to the game unconditionally — only the overlay's own
-        // toggle ignores key auto-repeat.
+        // Forwarded to the game unconditionally: only the overlay's own
+        // toggle ignores key auto repeat.
         if (!ev.repeat) {
           if (overlayOpen) closeOverlay(); else openOverlay();
         }
@@ -1036,12 +1050,12 @@
     });
 
     // ============================================================
-    //  canvas size guard — build 2026-12-04
+    //  canvas size guard: build 2026-12-04
     //  SDL3's Emscripten backend writes inline style width/height on the
     //  canvas ("1px" when SDL_CreateRenderer destroys/recreates the window
     //  on HiDPI). The stylesheet !important rule should win, but this guard
-    //  re-asserts 640x480 as INLINE !important — the highest possible
-    //  priority — so the canvas can never collapse to a dot, and logs every
+    //  reasserts 640x480 as INLINE !important: the highest possible
+    //  priority: so the canvas can never collapse to a dot, and logs every
     //  attempt to the console ("[canvas-guard]") for diagnosis.
     // ============================================================
     (function () {
