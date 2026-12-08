@@ -20,9 +20,54 @@
 [![macOS](https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white)](https://www.apple.com/macos)
 [![Browser](https://img.shields.io/badge/Any%20modern%20browser-4A90D9?style=flat-square&logo=googlechrome&logoColor=white)](https://www.google.com/chrome)
 
+[![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/3112-oddworld-abes-oddysee/)
+
 **Oddly** is a web port of the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine: the original Oddworld engines (*Abe's Oddysee* and *Abe's Exoddus*), rebuilt from scratch in C++ and compiled to WebAssembly. The full game runs client side: rendering, audio, the video cutscenes, the saves. Everything happens in one tab.
 
 *Status: **beta** (`BETAv0.1.3`)*: *Abe's Oddysee* is fully playable from boot to ending. The save system is functional and currently being tested. Current limits: *Abe's Exoddus* is not supported yet (planned for a future update), and a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
+
+## Build it yourself
+
+Oddly is three pieces: the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine in `Source/`, the C++17 rebuild of the original Oddworld engines; the Emscripten compiler and its SDL3 port, which turn that C++ into WebAssembly with window, input and audio; and the web layer in `web/`, plain HTML, CSS and JavaScript that stages your game files and drives the page.
+
+The bootstrap script is the recommended way. If you would rather compile manually, the instructions are below.
+
+### The bootstrap script
+
+```bash
+git clone --recursive https://github.com/Parad0x141/oddly.git
+cd oddly
+./bootstrap.sh          # Windows PowerShell: .\bootstrap.ps1
+```
+
+It installs the Emscripten SDK if needed, builds the SDL3 port, and compiles the engine. The result lands in `web/` (`relive.js` and `relive.wasm`).
+
+### Step by step
+
+You need **Git**, **CMake** (3.21 or newer), **Ninja** and **Python 3**. Every command below runs from the top of the repository.
+
+```bash
+# Oddly, with its submodules (once)
+git clone --recursive https://github.com/Parad0x141/oddly.git
+cd oddly
+
+# the toolchain (once)
+git clone https://github.com/emscripten-core/emsdk.git
+emsdk/emsdk install latest          # Windows PowerShell: .\emsdk\emsdk.bat install latest
+emsdk/emsdk activate latest         # Windows PowerShell: .\emsdk\emsdk.bat activate latest
+source emsdk/emsdk_env.sh           # Windows PowerShell: .\emsdk\emsdk_env.ps1
+
+# the SDL3 port (once)
+embuilder build sdl3
+
+# configure (once)
+emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -B build
+
+# compile the engine: relive.js and relive.wasm are copied into web/
+cmake --build build --target relive
+```
+
+Every new terminal needs the Emscripten environment again (the `source` line above). Ninja must already be installed and on your PATH.
 
 ## Credits
 
@@ -30,7 +75,5 @@
 * **[Emscripten](https://emscripten.org)**, **[SDL](https://libsdl.org)** and **WebAssembly**: the stack that lets a 1997 C++ game live in a browser tab.
 * *Oddworld: Abe's Oddysee* © Oddworld Inhabitants. This project redistributes **no game assets**. You must own a copy.
 * And a warm wink to all the code borrowed, translated, patched and glued from forums, gists and blog posts at 2 a.m. to make this work. You know who you are. ❤️
-
-*Documentation and build instructions are being written. Stay tuned.*
 
 > **Warning**: This project does not include any copyrighted game files. You must provide your own. Oddly is based on the US PC release of *Abe's Oddysee* (v2.0, © 1997 Oddworld Inhabitants), which is the only build it has been developed and tested with. Other versions of the game may work, but this has never been tested.

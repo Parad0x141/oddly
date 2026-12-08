@@ -1,0 +1,62 @@
+# LOADER_PATCHES
+
+Everything Oddly adds on the browser side: `web/` and `tools/`, 11 files, about 2 200 lines. The engine only sees files in MEMFS and an ordinary `main()` call. For the engine changes see [RELIVE_PATCHES.md](RELIVE_PATCHES.md), for the canvas bug story see [EMSCRIPTEN.md](EMSCRIPTEN.md).
+
+## The pieces
+
+| # | File | What it does |
+|---|---|---|
+| 1 | `web/index.html` | Canvas size enforced with `!important` |
+| 2 | `web/app.js` | Canvas guard (reasserts the size, logs attempts) |
+| 3 | `web/app.js` | Save persistence across reloads |
+| 4 | `web/app.js` | WebGL context pre initialization (kills the filter flicker) |
+| 5 | `web/app.js` | IndexedDB cache for the game files |
+| 6 | `web/iso.js` | ISO9660 + Joliet reader, folder or CD image input |
+| 7 | `web/index.html` + `web/app.js` | Display filters (Native, Smooth, Scanlines, CRT) |
+| 8 | `web/run_local_server.py` | Static server with cache revalidation headers |
+| 9 | `tools/package_web.py` | Deployment tool producing a `www` folder with build numbering |
+
+## 1 and 2: defending the canvas size
+
+The engine bug (see [EMSCRIPTEN.md](EMSCRIPTEN.md)) makes SDL write inline CSS `1px` on the canvas. Two loader layers keep the box at 640x480 whatever SDL does:
+
+* the stylesheet rule `width: 640px !important` beats any non important inline style;
+* the canvas guard reasserts `640px` and `480px` as inline `!important` on every style mutation, and logs each attempt as `[canvas-guard]` so a regression shows up in the console instead of silently shrinking the picture.
+
+## 3: save persistence
+
+Saves survive a page reload as of `9fc0183c3`, without a single engine change.
+
+**The problem.** `SaveGame::SaveToFile_45A110` writes a relative path (`fopen("name.sav", "wb")`), and `app.js` does `FS.chdir('/game')`: the save lands in MEMFS, which is volatile by construction. Reloading the page used to lose it.
+
+**How it works.** A second IndexedDB store, `saves`, in the database bumped to version 2. `persistSaves()` scans `/game` for `*.sav` and mirrors each changed file (an `mtime:size` stamp decides what changed). `restoreSaves()` writes every record back into `/game` before the engine starts, so the in game load menu finds them. The mirror runs every second, plus on `pagehide` and `visibilitychange`, which keeps the loss window small.
+
+**Isolation.** The Clear cache button wipes only the game files store: saves always survive it.
+
+**Why not IDBFS.** `FS.syncfs()` has no path filter. Mounting IDBFS on `/game` would push 619 MB of game data through the sync on every flush. The store per purpose approach keeps writes bounded to the few kilobytes a save occupies.
+
+## 4: WebGL context pre initialization
+
+The display filters sample the SDL canvas as a texture every frame. SDL creates its GL context with `preserveDrawingBuffer: false`, so the buffer can be cleared before the sample, which produced random black frames.
+
+The loader creates the canvas context first with `preserveDrawingBuffer: true` and hands it to the engine through `Module.preinitializedWebGLContext`, the supported Emscripten hook. The engine adopts the context instead of creating its own, and the flicker is gone.
+
+## 5 and 6: game files in, once
+
+The game files arrive as a folder or as an original CD `.ISO` image. `web/iso.js` is a small ISO9660 + Joliet reader (standard library of the browser only) that extracts the `.LVL` and `.DDV` files by 2048 byte sectors, never loading the image into memory. Whatever the source, the files are staged into MEMFS under lowercase names (the engine lowercases every path it opens), and the download path stores them once in IndexedDB so a second visit starts instantly.
+
+## 7: display filters
+
+A second canvas on top of the game canvas renders the frame through a small fragment shader: Native (no WebGL at all), Smooth (bilinear), Scanlines and CRT (curvature, scanlines, vignette). The shaders are original code. The choice is kept in `localStorage`.
+
+## 8: serving without stale pages
+
+`python -m http.server` sends no `Cache-Control`, so browsers apply heuristic caching and can serve a stale `index.html` or `.wasm` for hours after a rebuild. `run_local_server.py` sends `no-cache, must-revalidate` instead: the browser always revalidates, gets cheap `304` answers, and never runs an old build.
+
+## 9: the deployment tool
+
+`tools/package_web.py` checks the run files and the 125 game files (14 levels + 111 cutscenes, case insensitive, an incomplete set is refused), then writes a `www` folder: the runtime, `gamefiles/`, `manifest.json` and `run.bat`. The run files are moved in, the game files are copied out of their source, which may be a read only mounted image. It stamps a build number (the git commit count, or `--build N`) into the page title and the manifest.
+
+---
+
+*Loader changes live in `web/` and `tools/`, and are covered by 31 tool tests and 9 browser tests.*
