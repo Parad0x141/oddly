@@ -74,20 +74,29 @@ function Install-Winget {
     # The App Installer entry is wanted for the winget COMMAND it provides: a
     # stub package can be registered without it, so the command is the only
     # reliable presence test.
+    # The App Installer bundle validates its framework dependencies at
+    # install time and demands VCLibs 14.0.30704.0 or newer, while Windows
+    # can already carry an older one (14.0.27629.0 ships with some
+    # components). The skip test therefore checks the version, and not only
+    # the presence: the appx below upgrade a stale framework in place.
     $pkgs = @(
-        @('appx', 'Microsoft.VCLibs.140.00.UWPDesktop', 'https://aka.ms/Microsoft.VCLibs.x64.14.00.Desktop.appx', 'vclibs.appx'),
-        @('appx', 'Microsoft.UI.Xaml.2.8', 'https://github.com/microsoft/microsoft-ui-xaml/releases/download/v2.8.6/Microsoft.UI.Xaml.2.8.x64.appx', 'xaml.appx'),
-        @('winget', 'Microsoft.DesktopAppInstaller', 'https://github.com/microsoft/winget-cli/releases/download/v1.7.10661/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle', 'winget.msixbundle')
+        @('appx', 'Microsoft.VCLibs.140.00.UWPDesktop', 'https://aka.ms/Microsoft.VCLibs.x64.14.00.Desktop.appx', 'vclibs.appx', '14.0.30704.0'),
+        @('appx', 'Microsoft.UI.Xaml.2.8', 'https://github.com/microsoft/microsoft-ui-xaml/releases/download/v2.8.6/Microsoft.UI.Xaml.2.8.x64.appx', 'xaml.appx', '8.2306.22001.0'),
+        @('winget', 'Microsoft.DesktopAppInstaller', 'https://github.com/microsoft/winget-cli/releases/download/v1.7.10661/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle', 'winget.msixbundle', '')
     )
     foreach ($pkg in $pkgs) {
-        $kind = $pkg[0]; $id = $pkg[1]; $url = $pkg[2]; $file = $pkg[3]
+        $kind = $pkg[0]; $id = $pkg[1]; $url = $pkg[2]; $file = $pkg[3]; $min = $pkg[4]
         if ($kind -eq 'winget') {
             if (Has winget) { Write-Host '* winget is already on the crew, skipping'; continue }
         } else {
-            $found = Get-AppxPackage -Name $id -ErrorAction SilentlyContinue
-            if ($found) {
+            $found = Get-AppxPackage -Name $id -ErrorAction SilentlyContinue |
+                     Sort-Object { [version]$_.Version } -Descending | Select-Object -First 1
+            if ($found -and ([version]$found.Version -ge [version]$min)) {
                 Write-Host "* $($found.Name) $($found.Version) already present, skipping"
                 continue
+            }
+            if ($found) {
+                Write-Host "* $($found.Name) $($found.Version) is older than $min, upgrading..."
             }
         }
         Write-Host "* downloading $file..."
@@ -156,7 +165,7 @@ if ($still.Count -gt 0) {
 }
 
 if (-not (Has ninja)) {
-    Write-Host '* Sharpening the Scrab claws... (ninja)'
+    Write-Host '* Feeding the Paramites... (ninja)'
     python -m pip install ninja
     Refresh-Path
 }
@@ -175,6 +184,24 @@ if (-not (Test-Path (Join-Path $PSScriptRoot 'CMakeLists.txt'))) {
 }
 
 # ------------------------------------------------------- Emscripten SDK
+# A fresh Windows can fail the toolchain downloads with "unable to get
+# local issuer certificate": Python trusts OpenSSL's CA file and not the
+# Windows certificate store. certifi ships a CA bundle and pip, which
+# vendors its own certificates, can always fetch it. SSL_CERT_FILE is
+# inherited by every downloader the install launches, including emsdk's
+# own bundled Python.
+$prev = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { & python -m pip install --quiet certifi 2>&1 | Out-Null } catch { }
+$certFile = ''
+try { $certFile = (& python -c "import certifi; print(certifi.where())" 2>&1 | Out-String).Trim() } catch { }
+$ErrorActionPreference = $prev
+if ($certFile -and (Test-Path $certFile)) {
+    $env:SSL_CERT_FILE = $certFile
+    Write-Host "* CA bundle for the downloads: $certFile"
+} else {
+    Write-Host '* no CA bundle found, downloads may fail certificate checks'
+}
 if (-not (Test-Path 'emsdk')) {
     Write-Host '* Summoning the toolchain from the Mudokon Lines... (clone emsdk)'
     git clone https://github.com/emscripten-core/emsdk.git
@@ -197,7 +224,7 @@ if (-not (Has emcmake)) {
 }
 
 # ------------------------------------------------------------ the engine
-Write-Host '* Baking a Scrabpie... (SDL3 port, once)'
+Write-Host '* Baking Scrab cakes... (SDL3 port, once)'
 embuilder build sdl3
 if ($LASTEXITCODE -ne 0) { Write-Host 'the SDL3 port build failed'; exit 1 }
 
