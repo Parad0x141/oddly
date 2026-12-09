@@ -10,7 +10,7 @@
   function assert(name, cond, detail) {
     var div = document.createElement('div');
     div.className = cond ? 'ok' : 'fail';
-    div.textContent = (cond ? 'PASS ' : 'FAIL ') + name + (cond || !detail ? '' : ' — ' + detail);
+    div.textContent = (cond ? 'PASS ' : 'FAIL ') + name + (cond || !detail ? '' : ': ' + detail);
     out.appendChild(div);
     if (cond) passed++; else failed++;
   }

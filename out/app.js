@@ -63,7 +63,7 @@
       var pct = total > 0 ? (done / total * 100) : 0;
       progressFill.style.width = pct.toFixed(1) + '%';
       progressText.textContent =
-        (text ? text + ' — ' : '') +
+        (text ? text + ': ' : '') +
         (done / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB (' + pct.toFixed(0) + '%)';
     }
     function hideProgress() { progressWrap.style.display = 'none'; }
@@ -117,7 +117,7 @@
 
     var CONSOLE_HTML =
       '<!DOCTYPE html><html><head><meta charset="utf-8">' +
-      '<title>R.E.L.I.V.E. — console</title><style>' +
+      '<title>R.E.L.I.V.E.: console</title><style>' +
       'html,body{margin:0;background:#0c0c10;color:#9a9ab0;}' +
       'body{font:12px/1.45 Consolas,Monaco,monospace;padding:8px;}' +
       '#out div{white-space:pre-wrap;word-break:break-word;}' +
@@ -170,7 +170,7 @@
       var w = window.open('', 'relive-console',
                           'width=820,height=560,menubar=no,toolbar=no,location=no,status=no');
       if (!w) {
-        setStatus('Popup blocked by the browser — see the devtools console (F12).', 'err');
+        setStatus('Popup blocked by the browser. See the devtools console (F12).', 'err');
         updateConsoleBtn();
         return;
       }
@@ -323,7 +323,7 @@
       try {
         gl = screenCanvas.getContext('webgl', { antialias: false, depth: false, alpha: false });
       } catch (e) {}
-      if (!gl) { log('WebGL unavailable — display filters disabled'); return false; }
+      if (!gl) { log('WebGL unavailable: display filters disabled'); return false; }
       glQuad = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, glQuad);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -401,7 +401,7 @@
         if (!initGL()) {
           filterIndex = 0;
           updateFilterButtons();
-          setStatus('WebGL is not available — display filters disabled.', 'err');
+          setStatus('WebGL is not available: display filters disabled.', 'err');
           return;
         }
         screenCanvas.hidden = false;
@@ -425,7 +425,7 @@
       printErr: function (t) { log(t); },
       onAbort: function (what) { setStatus('ABORT: ' + what, 'err'); log('ABORT: ' + what); },
       onRuntimeInitialized: function () {
-        setStatus('Runtime ready — choose a source of game files.', '');
+        setStatus('Runtime ready. Choose a source of game files.', '');
         updateFetchBtn();
       }
     };
@@ -655,7 +655,7 @@
           btnPlay.hidden = false;
           btnPlay.disabled = false;
           btnClear.disabled = false;
-          setStatus('Local cached files detected — press Play.', '');
+          setStatus('Local cached files detected. Press Play.', '');
         } else if (c.have > 0) {
           btnFetch.disabled = false;
           btnFetch.textContent = '⬇ Download game files from server (' +
@@ -663,7 +663,7 @@
           btnPick.disabled = false;
           btnPlay.hidden = true;
           btnClear.disabled = false;
-          setStatus('Partial local cache (' + c.have + '/' + c.total + ') — resume the download.', 'busy');
+          setStatus('Partial local cache (' + c.have + '/' + c.total + '). Resume the download.', 'busy');
         } else {
           btnFetch.disabled = false;
           btnFetch.textContent = '⬇ Download game files from server (' + fmtMiB(manifest.totalSize) + ')';
