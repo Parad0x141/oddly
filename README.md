@@ -34,15 +34,19 @@ The bootstrap script is the recommended way. If you would rather compile manuall
 
 ### The bootstrap script
 
+No need to clone anything: download the script and run it.
+
 ```bash
-git clone --recursive https://github.com/Parad0x141/oddly.git
-cd oddly
-./bootstrap.sh          # Windows PowerShell: .\bootstrap.ps1
+# Windows PowerShell
+.\bootstrap.ps1
+
+# Linux / macOS
+./bootstrap.sh
 ```
 
-It installs the Emscripten SDK if needed, builds the SDL3 port, and compiles the engine. The result lands in `out/` (`relive.js` and `relive.wasm`).
+It creates an `oddly` folder where it was launched and does everything there: it clones the sources, installs what is missing (the Emscripten SDK), builds the SDL3 port and compiles the engine. The result lands in `oddly/out/` (`relive.js` and `relive.wasm`).
 
-On Windows, open PowerShell as administrator: the tool installs then run without UAC prompts. If the script policy blocks scripts, launch it with `powershell -ExecutionPolicy Bypass -File bootstrap.ps1`. Once this is done, `.\rebuild.ps1` compiles again, nothing else.
+On Windows, open PowerShell as administrator: the tool installs then run without UAC prompts. If the script policy blocks scripts, launch it with `powershell -ExecutionPolicy Bypass -File bootstrap.ps1`. Once this is done, `oddly/rebuild.ps1` compiles again, nothing else.
 
 ### Step by step
 
