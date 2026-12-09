@@ -1,10 +1,10 @@
 <h1 align="center"><img src="out/oddly-logo.webp" alt="Oddly" width="640"></h1>
 
-**Oddworld: Abe's Oddysee (1997), in your browser.**
+**Oddworld: Abe's Oddysee (1997) and Abe's Exoddus (1998), in your browser.**
 *No installer, no client, no upload. Just Abe in a tab.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square)](LICENSE)
-[![Release: BETAv0.2.0](https://img.shields.io/badge/Release-BETAv0.2.0-e8a33d?style=flat-square)](https://github.com/Parad0x141/oddly/releases)
+[![Release: BETAv0.2.2](https://img.shields.io/badge/Release-BETAv0.2.2-e8a33d?style=flat-square)](https://github.com/Parad0x141/oddly/releases)
 [![Status: beta](https://img.shields.io/badge/Status-beta-orange?style=flat-square)](https://github.com/Parad0x141/oddly)
 [![Tests: python + loader](https://img.shields.io/badge/Tests-python%20%2B%20loader-2ea44f?style=flat-square)](https://github.com/Parad0x141/oddly/tree/master/tools)
 
@@ -24,7 +24,7 @@
 
 **Oddly** is a web port of the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine: the original Oddworld engines (*Abe's Oddysee* and *Abe's Exoddus*), rebuilt from scratch in C++ and compiled to WebAssembly. The full game runs client side: rendering, audio, the video cutscenes, the saves. Everything happens in one tab.
 
-*Status: **beta** (`BETAv0.2.0`)*: *Abe's Oddysee* is fully playable from boot to ending. The save system is functional and currently being tested. Current limits: *Abe's Exoddus* is not supported yet (planned for a future update), and a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
+*Status: **beta** (`BETAv0.2.2`)*: *Abe's Oddysee* and *Abe's Exoddus* are both fully playable from boot to ending, each on its own page. The save system is functional and currently being tested (like on PC, the quicksave slot lives in memory and does not survive a reload, use the pause menu save for that). Current limits: a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
 
 ## Build it yourself
 
@@ -79,7 +79,7 @@ Every new terminal needs the Emscripten environment again (the `source` line abo
 
 * **[R.E.L.I.V.E.](https://aliveteam.github.io/) engine**: © **Alive Team**. They did the hard part: rewriting the original engines, function by function. This project is a thin coat of web paint on their work.
 * **[Emscripten](https://emscripten.org)**, **[SDL](https://libsdl.org)** and **WebAssembly**: the stack that lets a 1997 C++ game live in a browser tab.
-* *Oddworld: Abe's Oddysee* © Oddworld Inhabitants. This project redistributes **no game assets**. You must own a copy.
+* *Oddworld: Abe's Oddysee* and *Oddworld: Abe's Exoddus* © Oddworld Inhabitants. This project redistributes **no game assets**. You must own a copy.
 * And a warm wink to all the code borrowed, translated, patched and glued from forums, gists and blog posts at 2 a.m. to make this work. You know who you are. ❤️
 
-> **Warning**: This project does not include any copyrighted game files. You must provide your own. Oddly targets the US PC release of *Abe's Oddysee* (v2.0, © 1997 Oddworld Inhabitants), and both digital store copies of it work: GOG and Steam ship the same 125 game files, 14 levels and 111 cutscenes. Any other release of the game has never been tested.
+> **Warning**: This project does not include any copyrighted game files. You must provide your own. Oddly targets the US PC releases of *Abe's Oddysee* (v2.0, © 1997 Oddworld Inhabitants) and *Abe's Exoddus* (© 1998 Oddworld Inhabitants), and the digital store copies of both work: GOG and Steam ship the same game files (125 for Oddysee, 151 for Exoddus including `sounds.dat`). Any other release of the games has never been tested.
