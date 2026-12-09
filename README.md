@@ -42,7 +42,7 @@ cd oddly
 
 It installs the Emscripten SDK if needed, builds the SDL3 port, and compiles the engine. The result lands in `out/` (`relive.js` and `relive.wasm`).
 
-On Windows, open PowerShell as administrator: the tool installs then run without UAC prompts. If the script policy blocks scripts, launch it with `powershell -ExecutionPolicy Bypass -File bootstrap.ps1`.
+On Windows, open PowerShell as administrator: the tool installs then run without UAC prompts. If the script policy blocks scripts, launch it with `powershell -ExecutionPolicy Bypass -File bootstrap.ps1`. Once this is done, `.\rebuild.ps1` compiles again, nothing else.
 
 ### Step by step
 
