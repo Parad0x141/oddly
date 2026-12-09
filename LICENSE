@@ -19,3 +19,29 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+------------------------------------------------------------------------------
+What this license covers, and what it does not
+------------------------------------------------------------------------------
+
+The MIT license above covers Oddly's own work: the web layer (out/), the
+tools (tools/, bootstrap.ps1, bootstrap.sh, rebuild.ps1) and the
+documentation. That is the part written for this project.
+
+Source/ is the R.E.L.I.V.E. engine, by the Alive Team
+(https://github.com/AliveTeam/alive_reversing), with small patches listed
+in RELIVE_PATCHES.md. Oddly claims no copyright over it and applies no
+license to it: the engine belongs to its authors, who welcome its use, and
+our patches are offered back upstream. The MIT license above does not
+extend to it.
+
+3rdParty/ vendors third party components (Cinder, Detours, DxOld,
+EasyLogging++, googletest, json, jsonxx, lodepng, magic_enum, stb). Each
+one keeps its own license, shipped inside its folder. The MIT license
+above does not extend to them either.
+
+This project ships no game data. Oddworld: Abe's Oddysee and Oddworld:
+Abe's Exoddus are (c) Oddworld Inhabitants: their files are neither
+licensed here nor redistributed by this project. See the README for the
+full warning.

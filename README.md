@@ -101,4 +101,6 @@ Then upload the CONTENTS of `www` wherever you already have web space: nginx, Ap
 * *Oddworld: Abe's Oddysee* and *Oddworld: Abe's Exoddus* © Oddworld Inhabitants. This project redistributes **no game assets**. You must own a copy.
 * And a warm wink to all the code borrowed, translated, patched and glued from forums, gists and blog posts at 2 a.m. to make this work. You know who you are. ❤️
 
+License: MIT, covering Oddly's own work (the web layer, the tools, the docs). The `LICENSE` file states the exact scope: the R.E.L.I.V.E. engine under `Source/` belongs to the Alive Team, and the vendored third party components keep their own licenses.
+
 > **Warning**: This project does not include any copyrighted game files. You must provide your own. Oddly targets the US PC releases of *Abe's Oddysee* (v2.0, © 1997 Oddworld Inhabitants) and *Abe's Exoddus* (© 1998 Oddworld Inhabitants), and the digital store copies of both work: GOG and Steam ship the same game files (125 for Oddysee, 151 for Exoddus including `sounds.dat`). Any other release of the games has never been tested.
