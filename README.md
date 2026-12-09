@@ -24,7 +24,7 @@
 
 **Oddly** is a web port of the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine: the original Oddworld engines (*Abe's Oddysee* and *Abe's Exoddus*), rebuilt from scratch in C++ and compiled to WebAssembly. The full game runs client side: rendering, audio, the video cutscenes, the saves. Everything happens in one tab.
 
-*Status: **beta** (`BETAv0.2.2`)*: *Abe's Oddysee* and *Abe's Exoddus* are both fully playable from boot to ending, each on its own page. The save system is functional and currently being tested (like on PC, the quicksave slot lives in memory and does not survive a reload, use the pause menu save for that). Current limits: a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
+*Status: **beta** (`BETAv0.2.2`)*: *Abe's Oddysee* and *Abe's Exoddus* are both fully playable from boot to ending, each on its own page. The save system is functional and currently being tested (like the PC version, the quicksave slot lives in memory and does not survive a reload, use the pause menu save for that). Current limits: a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
 
 ## Download the latest release
 
