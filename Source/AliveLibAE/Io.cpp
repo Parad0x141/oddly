@@ -30,6 +30,29 @@ IO_FileHandleType IO_Open(const char_type* fileName, const char_type* mode)
         fileName += 2;
     }
 
+#ifdef __EMSCRIPTEN__
+    // The engine was written for case insensitive filesystems (DOS, Windows,
+    // the CD) and opens resources with the case from its own tables, while
+    // the loader stages every game file lowercase. MEMFS is case sensitive:
+    // without this fold the FMV player asks for BEGIN.DDV, gets nothing, and
+    // skips the cutscene without a word. Same idea as
+    // PSX_CD_Normalize_FileName_4FAD90, which the level loader already runs.
+    // ASCII only: file names are ASCII by construction, and leaving anything
+    // else untouched beats mangling it through a locale.
+    char_type normalizedPath[1024];
+    const size_t nameLen = strlen(fileName);
+    if (nameLen < sizeof(normalizedPath))
+    {
+        for (size_t i = 0; i < nameLen; i++)
+        {
+            const char_type c = fileName[i];
+            normalizedPath[i] = (c >= 'A' && c <= 'Z') ? static_cast<char_type>(c - 'A' + 'a') : c;
+        }
+        normalizedPath[nameLen] = '\0';
+        fileName = normalizedPath;
+    }
+#endif
+
 #if USE_SDL3_IO
     return SDL_IOFromFile(fileName, mode);
 #else

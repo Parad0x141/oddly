@@ -2,7 +2,7 @@
 
 Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing) engine.
 
-**Scope: 7 files, 111 lines added, 23 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
+**Scope: 8 files, 134 lines added, 23 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
 
 ## The patches
 
@@ -15,6 +15,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 5 | `Source/relive/CMakeLists.txt` | +44 / -5 | Emscripten build target and link options |
 | 6 | `CMakeLists.txt` | +22 / -14 | Keep the API tooling out of the web build |
 | 7 | `3rdParty/EasyLogging++/EasyLogging/src/easylogging++.h` | +3 / -2 | Operating system detection in the logger |
+| 8 | `Source/AliveLibAE/Io.cpp` | +23 / -0 | Case insensitive file open |
 
 ## 1: GLES2 context before window creation
 
@@ -57,6 +58,16 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 `easylogging++.h`: Emscripten defines neither `__linux__` nor `_WIN32`, so the logger detected no OS at all and failed to compile. `__EMSCRIPTEN__` joins the Linux branch, which matches the POSIX surface it exposes.
 
 **Upstream:** yes, to EasyLogging++ itself first. It is a one line fix in a vendored third party header, and the original project is the right home for it.
+
+## 8: Case insensitive file open
+
+`IO_Open` in `Source/AliveLibAE/Io.cpp` is the single place where the engine hands a file name to the OS, and the FMV player goes through it with the names from its own tables: `BEGIN.DDV`, `LOGOINT.DDV`, `XAOSOPEN.DDV`. The loader stages the same files lowercase, MEMFS is case sensitive, and `Movie::VUpdate_489EA0` drops a cutscene it cannot open without printing anything. The intro jumped straight into the game, which is what the bug looked like from the outside.
+
+Windows, DOS and the original disc never cared about case, so this is a web port only problem. The patch folds the name to lowercase right before the open, the same idea as `PSX_CD_Normalize_FileName_4FAD90`, which the level loader already runs for `.LVL` files. ASCII only: game file names are ASCII by construction, and folding anything else through a locale would only mangle it.
+
+`SDL_IOFromFile` is reached from that one place, so the fix covers the movies and every other raw open at once.
+
+**Upstream:** worth reporting, since it only shows up on case sensitive filesystems and the engine already assumes the opposite everywhere else.
 
 ---
 
