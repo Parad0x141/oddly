@@ -197,7 +197,7 @@ assert sum(1 for n in REQUIRED if n.endswith('.ddv')) == 111, 'REQUIRED must lis
 # engine build, the loader is tracked there), so the tool finds them on its
 # own, whatever the current folder is.
 # ---------------------------------------------------------------------------
-RUN_FILES = ['index.html', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'run_local_server.py']
+RUN_FILES = ['index.html', 'oddly-logo.webp', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'run_local_server.py']
 
 RUN_DIR_NAME = 'out'
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -12,6 +12,7 @@ Run with:
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -95,6 +96,19 @@ class RequiredListTest(unittest.TestCase):
         self.assertIn('index.html', package_web.RUN_FILES)
         self.assertIn('relive.wasm', package_web.RUN_FILES)
         self.assertIn('run.bat', ['run.bat'])  # generated, not copied
+
+    def test_every_page_asset_is_a_run_file(self):
+        # index.html only references files of its own folder: every one of
+        # them must be deployed or the page loads broken (the logo went
+        # missing from www once, this is the guard)
+        with open(os.path.join(ROOT, 'out', 'index.html'), encoding='utf-8') as fh:
+            page = fh.read()
+        refs = set(re.findall(r'(?:src|href)=["\']\./([^"\']+)["\']', page))
+        refs.update(re.findall(r'(?:src|href)=["\']([^"\':/]+\.[a-z0-9]+)["\']', page))
+        self.assertTrue(refs, 'the page must reference its assets')
+        for name in sorted(refs):
+            self.assertIn(name, package_web.RUN_FILES,
+                          name + ' is used by index.html but not deployed')
 
 
 class IsoListFilesTest(ChdirTest):
