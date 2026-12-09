@@ -110,6 +110,11 @@ class RequiredListTest(unittest.TestCase):
             for name in g['files']:
                 self.assertEqual(name, name.lower(), name)
 
+    def test_the_two_sets_share_no_name(self):
+        # what makes per name classification safe: a disc of one game can
+        # never be mistaken for a disc of the other
+        self.assertFalse(set(package_web.REQUIRED_AO) & set(package_web.REQUIRED_AE))
+
     def test_the_loader_config_matches(self):
         # the per page config in out/app.js must agree on the file names
         with open(os.path.join(ROOT, 'out', 'app.js'), encoding='utf-8') as fh:
@@ -184,22 +189,22 @@ class ResolveSourcesTest(ChdirTest):
         # a mounted CD drive or any folder given on the command line
         self.make_gamefiles('ao')
         self.assertEqual(package_web.resolve_sources(['gamefiles']),
-                         [('ao', ('dir', 'gamefiles'))])
+                         [('ao', [('dir', 'gamefiles')])])
 
     def test_explicit_iso_file_path(self):
-        # an ISO is classified by its marker file, here a stub
+        # an ISO is classified by its files, here a stub
         with open('elsewhere.iso', 'wb') as fh:
             fh.write(b'x')
         real = package_web.iso_list_files
         package_web.iso_list_files = lambda p: {'st.lvl': (0, 1)}
         self.addCleanup(setattr, package_web, 'iso_list_files', real)
         self.assertEqual(package_web.resolve_sources(['elsewhere.iso']),
-                         [('ae', ('iso', 'elsewhere.iso'))])
+                         [('ae', [('iso', 'elsewhere.iso')])])
 
     def test_explicit_path_must_exist(self):
         self.assertEqual(package_web.resolve_sources(['missing']), [])
 
-    def test_a_folder_without_a_marker_is_rejected(self):
+    def test_a_folder_without_game_files_is_rejected(self):
         os.makedirs('junk')
         with open(os.path.join('junk', 'readme.txt'), 'w', encoding='utf-8') as fh:
             fh.write('x')
@@ -216,20 +221,41 @@ class ResolveSourcesTest(ChdirTest):
                            os.path.join(merged, name))
         got = package_web.resolve_sources([merged])
         self.assertEqual(sorted(g[0] for g in got), ['ae', 'ao'])
-        for gid, source in got:
-            self.assertEqual(source, ('dir', merged))
+        for gid, sources in got:
+            self.assertEqual(sources, [('dir', merged)])
 
-    def test_two_sources_for_the_same_game_is_an_error(self):
-        self.make_gamefiles('ao')
-        self.make_gamefiles('ae')
-        os.rename(package_web.GAMES['ae']['gamefiles'], 'other')
-        with open(os.path.join('other', 's1.lvl'), 'wb') as fh:   # second AO set
-            fh.write(b'x')
-        self.assertEqual(package_web.resolve_sources(['gamefiles', 'other']), [])
+    def test_two_isos_of_a_multi_disc_set_merge(self):
+        # a game spread over several discs: levels and sounds on one, the
+        # movies on the other. Both are scanned and merged at build time
+        real = package_web.iso_list_files
+        sets = {'disc1.iso': {'st.lvl': (0, 1), 'sounds.dat': (0, 1)},
+                'disc2.iso': {'backstry.ddv': (0, 1)}}
+        package_web.iso_list_files = lambda p: sets[os.path.basename(p)]
+        self.addCleanup(setattr, package_web, 'iso_list_files', real)
+        for name in sets:
+            with open(name, 'wb') as fh:
+                fh.write(b'x')
+        got = package_web.resolve_sources([])
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0][0], 'ae')
+        self.assertEqual([s[1] for s in got[0][1]], ['disc1.iso', 'disc2.iso'])
+
+    def test_merged_files_first_source_wins(self):
+        # the same file on two discs: the first source keeps it
+        real = package_web.iso_list_files
+        sets = {'a.iso': {'st.lvl': (1, 2)}, 'b.iso': {'st.lvl': (3, 4)}}
+        package_web.iso_list_files = lambda p: sets[os.path.basename(p)]
+        self.addCleanup(setattr, package_web, 'iso_list_files', real)
+        for name in sets:
+            with open(name, 'wb') as fh:
+                fh.write(b'x')
+        sources = [('iso', 'a.iso'), ('iso', 'b.iso')]
+        self.assertEqual(package_web.merged_files(sources)['st.lvl'],
+                         ('iso', 'a.iso', 1, 2))
 
     def test_guide_folder_is_not_a_source(self):
         # the guide folder is written for the user to fill in, this tool
-        # never reads it back: only an argument, an install or an ISO count
+        # never reads it back: only arguments, installs and ISOs count
         self.make_gamefiles('ao')
         self.assertEqual(package_web.resolve_sources([]), [])
 
@@ -239,7 +265,7 @@ class ResolveSourcesTest(ChdirTest):
         self.addCleanup(setattr, package_web, 'iso_list_files', real)
         with open('game.iso', 'wb') as fh:
             fh.write(b'x')
-        self.assertEqual(package_web.resolve_sources([]), [('ao', ('iso', 'game.iso'))])
+        self.assertEqual(package_web.resolve_sources([]), [('ao', [('iso', 'game.iso')])])
 
     def test_two_isos_one_per_game(self):
         real = package_web.iso_list_files
@@ -249,9 +275,9 @@ class ResolveSourcesTest(ChdirTest):
         for name in sets:
             with open(name, 'wb') as fh:
                 fh.write(b'x')
-        got = package_web.resolve_sources([])
-        self.assertEqual(sorted((g, s[1]) for g, s in got),
-                         [('ae', 'exoddus.iso'), ('ao', 'oddysee.iso')])
+        got = dict(package_web.resolve_sources([]))
+        self.assertEqual(got['ao'], [('iso', 'oddysee.iso')])
+        self.assertEqual(got['ae'], [('iso', 'exoddus.iso')])
 
     def test_no_source_at_all_is_an_error(self):
         self.assertEqual(package_web.resolve_sources([]), [])
@@ -267,10 +293,9 @@ class ResolveSourcesTest(ChdirTest):
             with open(os.path.join('installed-ae', name), 'wb') as fh:
                 fh.write(b'x')
         package_web.install_dirs = lambda: ['installed-ao', 'installed-ae']
-        got = package_web.resolve_sources([])
-        self.assertEqual(sorted(g[0] for g in got), ['ae', 'ao'])
-        self.assertEqual(dict(got)['ao'], ('dir', 'installed-ao'))
-        self.assertEqual(dict(got)['ae'], ('dir', 'installed-ae'))
+        got = dict(package_web.resolve_sources([]))
+        self.assertEqual(got['ao'], [('dir', 'installed-ao')])
+        self.assertEqual(got['ae'], [('dir', 'installed-ae')])
 
     def test_incomplete_install_folder_is_skipped(self):
         # a folder that only looks like an install must not be picked
@@ -280,11 +305,11 @@ class ResolveSourcesTest(ChdirTest):
         package_web.install_dirs = lambda: ['installed']
         self.assertEqual(package_web.resolve_sources([]), [])
 
-    def test_install_folder_wins_over_an_iso(self):
-        # a default install is the preferred source, the working folder only
-        # comes into play when no install is found
+    def test_install_files_win_over_iso_files(self):
+        # precedence per file name: an install is the preferred source,
+        # the images only complete it
         real = package_web.iso_list_files
-        package_web.iso_list_files = lambda p: {'s1.lvl': (0, 1)}
+        package_web.iso_list_files = lambda p: {'s1.lvl': (9, 9)}
         self.addCleanup(setattr, package_web, 'iso_list_files', real)
         with open('game.iso', 'wb') as fh:
             fh.write(b'x')
@@ -293,7 +318,10 @@ class ResolveSourcesTest(ChdirTest):
             with open(os.path.join('installed', name), 'wb') as fh:
                 fh.write(b'x')
         package_web.install_dirs = lambda: ['installed']
-        self.assertEqual(package_web.resolve_sources([]), [('ao', ('dir', 'installed'))])
+        got = package_web.resolve_sources([])
+        self.assertEqual([s[1] for s in got[0][1]], ['installed', 'game.iso'])
+        merged = package_web.merged_files(got[0][1])
+        self.assertEqual(merged['s1.lvl'][0], 'dir', 'the install keeps its files')
 
     def test_argument_wins_over_an_install(self):
         # an explicit folder, drive or image is a manual override
@@ -306,7 +334,7 @@ class ResolveSourcesTest(ChdirTest):
         self.make_gamefiles('ao', ['s1.lvl'])          # marker in 'given' below
         os.replace('gamefiles/s1.lvl', 'given/s1.lvl')
         self.assertEqual(package_web.resolve_sources(['given']),
-                         [('ao', ('dir', 'given'))])
+                         [('ao', [('dir', 'given')])])
 
 
 class FindRunDirTest(ChdirTest):
@@ -578,6 +606,26 @@ class DeployFromIsoTest(ChdirTest):
         self.assertEqual(code, 0, out)
         gamefiles = os.path.join(package_web.OUT_DIR, g['gamefiles'])
         self.assertIn('sounds.dat', os.listdir(gamefiles))
+
+    @unittest.skipUnless(pycdlib, 'needs pycdlib (dev dependency)')
+    def test_multi_disc_set_merges(self):
+        # Exoddus shipped on two discs sometimes: one holds the levels and
+        # sounds, the other the movies. Both are read and merged into one
+        # complete set.
+        g = package_web.GAMES['ae']
+        names = sorted(g['files'])
+        half = len(names) // 2
+        disc1, disc2 = names[:half], names[half:]
+        self.make_full_iso('disc1.iso', disc1)
+        self.make_full_iso('disc2.iso', disc2)
+
+        self.make_run_files()
+        code, out = self.run_main('disc1.iso', 'disc2.iso')
+        self.assertEqual(code, 0, out)
+        gamefiles = os.path.join(package_web.OUT_DIR, g['gamefiles'])
+        self.assertEqual(sorted(os.listdir(gamefiles)), names)
+        with open(os.path.join(package_web.OUT_DIR, g['manifest']), encoding='utf-8') as fh:
+            self.assertEqual(json.load(fh)['count'], len(names))
 
 
 class RemovePathTest(ChdirTest):

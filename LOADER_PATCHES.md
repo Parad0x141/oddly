@@ -60,7 +60,7 @@ A second canvas on top of the game canvas renders the frame through a small frag
 
 `tools/package_web.py` finds the runtime in `out/` on its own (the tracked loader plus `relive.js` / `relive.wasm` from the engine build), wherever it is run from, then checks the game files of every game it found (Abe's Oddysee: 125 files, Abe's Exoddus: 151 including `sounds.dat`, case insensitive, an incomplete set is refused), then writes a `www` folder: the runtime (including `run_local_server.bat`, the local runner), one game folder and one manifest per game. The run files are copied, `out/` stays whole for the next build, the game files are copied out of their source, which may be a read only mounted image. It stamps a build number (the git commit count, or `--build N`) into the page titles and the manifests.
 
-The sources are arguments (a folder, a mounted CD drive, a `.ISO` image, one per game), then default installs of the games (the GOG folders, then whatever GOG wrote in the registry), then the `.ISO` images in the working folder. Arguments always win when passed. A source is recognized by its marker file (`s1.lvl` or `st.lvl`), every install candidate is checked against the required list before being picked, so a folder that only looks like an install falls through to the next one, and the log always prints which source won for which game.
+The sources are arguments (a folder, a mounted CD drive, a `.ISO` image, as many as needed), then default installs of the games (the GOG folders, then whatever GOG wrote in the registry), then the `.ISO` images in the working folder. Arguments always win when passed. A source is recognized by its game files (the marker file `s1.lvl` or `st.lvl`, or any file of the set: the two sets share no name), and a game split over several discs comes together at build time, the first source winning a file name. Every install candidate is checked against the required list before being picked, so a folder that only looks like an install falls through to the next one, and the log always prints which source won for which game.
 
 When no source is found for a game the tool writes `www/<game folder>/readme.txt` instead of failing cold. `www/` is the folder to upload and the game folder is what the loader of its page fetches from, so the readme sits exactly where the user has to act: it lists the required files, explains that dropping them there lets the loader cache them for the next visit, and states that the user must own the game and is responsible for whatever their own server delivers. The console points at that readme. A `--check` run still writes nothing at all.
 
@@ -72,4 +72,4 @@ Two things must never be shared between the pages, both scoped by the game id: t
 
 ---
 
-*Loader changes live in `out/` and `tools/`, and are covered by 54 tool tests and 9 browser tests.*
+*Loader changes live in `out/` and `tools/`, and are covered by 57 tool tests and 9 browser tests.*

@@ -602,9 +602,11 @@ def install_dirs():
 
 
 def classify_files(files):
-    """Which game a name set holds: the list of game ids whose marker file
-    is in there. A folder with both games in it gives both."""
-    return [gid for gid, g in GAMES.items() if g['marker'] in files]
+    """Which game a name set holds: the marker file, or any file of the
+    game's set. The two sets share no name, so a disc that only holds the
+    movies of a multi disc release still finds its game."""
+    return [gid for gid, g in GAMES.items()
+            if g['marker'] in files or any(n in files for n in g['files'])]
 
 
 def source_files(source):
@@ -614,28 +616,36 @@ def source_files(source):
     return iso_list_files(source[1])
 
 
+def merged_files(sources):
+    """Map lowercase name -> ('dir', path) or ('iso', path, lba, size) over
+    every source of one game, first source winning a name. A game split
+    over several discs comes together here."""
+    out = {}
+    for source in sources:
+        for name, info in source_files(source).items():
+            if name not in out:
+                if source[0] == 'dir':
+                    out[name] = ('dir', info)
+                else:
+                    out[name] = ('iso', source[1], info[0], info[1])
+    return out
+
+
 def resolve_sources(source_args):
     """Resolve every game files source. Returns a list of (game id,
-    ('iso', path) or ('dir', path)), one entry per game found.
+    [sources]), one entry per game found, several sources when a game is
+    split over several discs.
 
     The arguments win when given: each may be a mounted drive, any folder,
-    or a .ISO image, and its marker file says which game it is. Without
-    arguments: default installs of the games (GOG), then the .ISO images
-    in this folder. An empty list means nothing was found, which the
+    or a .ISO image, and its files say which game it belongs to. Without
+    arguments: default installs of the games (GOG), then the .ISO images in
+    this folder, all of them, since a multi disc release spreads one game
+    over several images. An empty list means nothing was found, which the
     caller turns into the guide folders."""
-    found = {}
-    taken = set()
+    found = {}                         # game id -> list of sources
 
-    def claim(gid, source, strict=True):
-        if gid in taken:
-            if strict:
-                print('ERROR: two sources for %s: %s and %s'
-                      % (GAMES[gid]['label'], found[gid][1][1], source[1]),
-                      file=sys.stderr)
-            return False
-        found[gid] = (gid, source)
-        taken.add(gid)
-        return True
+    def add(gid, source):
+        found.setdefault(gid, []).append(source)
 
     if source_args:
         for arg in source_args:
@@ -652,27 +662,28 @@ def resolve_sources(source_args):
                 print('ERROR: could not read %s: %s' % (arg, e), file=sys.stderr)
                 return []
             if not games:
-                print('ERROR: %s holds no known game file set (no %s)'
+                print('ERROR: %s holds no known game file (no %s)'
                       % (arg, ' or '.join(g['marker'] for g in GAMES.values())),
                       file=sys.stderr)
                 return []
             for gid in games:
-                if not claim(gid, source):
-                    return []
-        return list(found.values())
+                add(gid, source)
+        return [(gid, found[gid]) for gid in GAMES if gid in found]
 
     # default installs of the games: the sets this tool is developed and
-    # tested against, so they win over whatever else is lying around
+    # tested against, so a complete one wins over loose images
     for folder in install_dirs():
         try:
             files = collect_from_dir(folder)
         except OSError:
             continue
         for gid in classify_files(files):
-            if gid not in taken and all(n in files for n in GAMES[gid]['files']):
-                claim(gid, ('dir', folder))
+            if gid not in found and all(n in files for n in GAMES[gid]['files']):
+                add(gid, ('dir', folder))
 
-    # then the .ISO images in this folder, one per game they hold
+    # then every .ISO image in this folder: a game can be spread over
+    # several of them (levels on one disc, movies on another), so they all
+    # contribute and the merge happens at build time
     for name in sorted(n for n in os.listdir('.') if n.lower().endswith('.iso')):
         try:
             games = classify_files(iso_list_files(name))
@@ -680,9 +691,9 @@ def resolve_sources(source_args):
             print('note: skipping %s (%s)' % (name, e))
             continue
         for gid in games:
-            claim(gid, ('iso', name), strict=False)   # an install wins
+            add(gid, ('iso', name))
 
-    return list(found.values())
+    return [(gid, found[gid]) for gid in GAMES if gid in found]
 
 
 # ---------------------------------------------------------------------------
@@ -799,10 +810,10 @@ def build_deployed(game_sources, out_dir, run_dir, num=None, upload_safe=False):
     for gid, g in GAMES.items():
         gdir = os.path.join(out_dir, g['gamefiles'])
         os.makedirs(gdir, exist_ok=True)
-        source = game_sources.get(gid)
-        if source is None:
+        sources = game_sources.get(gid)
+        if sources is None:
             continue                  # empty folder, filled by the caller
-        files = source_files(source)
+        files = merged_files(sources)
         manifest_files = []
         for name in g['files']:
             # the manifest separates the server name (url) from the name the
@@ -810,11 +821,12 @@ def build_deployed(game_sources, out_dir, run_dir, num=None, upload_safe=False):
             # .bin, so hosts that refuse .lvl or .ddv still accept them
             server_name = name + '.bin' if upload_safe else name
             dst = os.path.join(gdir, server_name)   # lowercase = memfs name
-            if source[0] == 'dir':
-                shutil.copy2(files[name], dst)
+            info = files[name]
+            if info[0] == 'dir':
+                shutil.copy2(info[1], dst)
             else:
-                lba, size = files[name]
-                with open(source[1], 'rb') as fp:
+                _, iso_path, lba, size = info
+                with open(iso_path, 'rb') as fp:
                     fp.seek(lba * ISO_SECTOR)
                     data = fp.read(size)
                 with open(dst, 'wb') as fp:
@@ -884,14 +896,11 @@ def main():
         return 1
 
     game_sources = {}
-    for gid, source in sources:
+    for gid, sources in sources:
         g = GAMES[gid]
-        print('game files source: %s (%s) %s' % (g['label'], source[0], source[1]))
-        try:
-            available = source_files(source)
-        except (OSError, ValueError) as e:
-            print('ERROR: could not read %s: %s' % (source[1], e), file=sys.stderr)
-            return 1
+        for source in sources:
+            print('game files source: %s (%s) %s' % (g['label'], source[0], source[1]))
+        available = merged_files(sources)
         missing = [n for n in g['files'] if n not in available]
         print('required : %d files (%d levels, %d cutscenes%s)'
               % (len(g['files']), g['counts'][0], g['counts'][1],
@@ -905,7 +914,7 @@ def main():
             print('\nIncomplete set: the engine would silently skip missing cutscenes '
                   'and break the intended order of levels/FMVs.', file=sys.stderr)
             return 1
-        game_sources[gid] = source
+        game_sources[gid] = sources
 
     run_missing = check_run_files(run_dir)
     if run_missing:
