@@ -1042,6 +1042,14 @@
         ev.stopImmediatePropagation();
         ev.preventDefault();
       }
+      // F5 is the quicksave key in game and the reload key in the
+      // browser, F6 is the quickload key and a focus stealer. While the
+      // game runs they belong to the game alone: reloading the page
+      // would throw away the quicksave slot, which lives in memory like
+      // on PC. Ctrl+R and the reload button still reload on purpose.
+      if (started && (ev.key === 'F5' || ev.key === 'F6')) {
+        ev.preventDefault();
+      }
     }, true);
 
     // ============================================================
