@@ -313,10 +313,76 @@ def build_number(explicit):
 # ---------------------------------------------------------------------------
 # Game file sources
 # ---------------------------------------------------------------------------
+def gog_registry_dirs():
+    """Install folders recorded by GOG in the registry (Windows only).
+
+    The key name differs per game, so every path stored under the GOG games
+    keys is collected here and filtered later by the file check: a wrong
+    guess simply falls through to the next candidate.
+    """
+    try:
+        import winreg
+    except ImportError:                 # not on Windows
+        return []
+    found = []
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for subkey in ('SOFTWARE\\WOW6432Node\\GOG\\Games', 'SOFTWARE\\GOG\\Games'):
+            try:
+                base = winreg.OpenKey(hive, subkey)
+            except OSError:
+                continue
+            with base:
+                try:
+                    count = winreg.QueryInfoKey(base)[0]
+                except OSError:
+                    continue
+                for i in range(count):
+                    try:
+                        game = winreg.OpenKey(base, winreg.EnumKey(base, i))
+                    except OSError:
+                        continue
+                    with game:
+                        for value in ('path', 'install', 'installdir'):
+                            try:
+                                path = winreg.QueryValueEx(game, value)[0]
+                            except OSError:
+                                continue
+                            if isinstance(path, str) and path:
+                                found.append(path)
+    return found
+
+
+def install_dirs():
+    """Where a copy of the game is usually installed: GOG.
+
+    The default folder first, then whatever GOG wrote in the registry, for
+    an install moved away from it. Only the folder is returned, the caller
+    checks it holds every required file before picking it, so a wrong guess
+    simply falls through. No disk scanning, no network, nothing slow."""
+    candidates = [
+        r"C:\GOG Games\Abe's Oddysee",
+        os.path.join(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'),
+                     'GOG Games', "Abe's Oddysee"),
+    ]
+    candidates += gog_registry_dirs()
+    seen = set()
+    out = []
+    for path in candidates:
+        key = os.path.normcase(os.path.normpath(path))
+        if key in seen:
+            continue
+        seen.add(key)
+        if os.path.isdir(path):
+            out.append(path)
+    return out
+
+
 def find_game_source(source_arg):
     """Resolve where the game files come from. Returns ('iso', path) or
     ('dir', path). The argument may be a mounted drive, any folder, or a
-    .ISO image."""
+    .ISO image, and it wins when given. Without one: a default install of
+    the game (GOG first), then a lone .ISO image in this folder. None when
+    nothing is found, which the caller turns into the guide folder."""
     if source_arg:
         if os.path.isdir(source_arg):
             return ('dir', source_arg)
@@ -325,13 +391,11 @@ def find_game_source(source_arg):
         print('ERROR: no such path: %s' % source_arg, file=sys.stderr)
         return None
 
-    gamefiles = os.path.join('.', GAMEFILES_DIR)
-    if os.path.isdir(gamefiles):
-        images = sorted(n for n in os.listdir('.') if n.lower().endswith('.iso'))
-        if images:
-            print('note: ./%s found, using it (pass the image path to force it)'
-                  % GAMEFILES_DIR)
-        return ('dir', gamefiles)
+    # a default install of the game: the set this tool is developed and
+    # tested against, so it wins over whatever else is lying around
+    for folder in install_dirs():
+        if all(name in collect_from_dir(folder) for name in REQUIRED):
+            return ('dir', folder)
 
     images = sorted(n for n in os.listdir('.') if n.lower().endswith('.iso'))
     if len(images) == 1:
@@ -341,10 +405,53 @@ def find_game_source(source_arg):
               % ', '.join(images), file=sys.stderr)
         return None
 
-    print('ERROR: no game files source: provide a "%s" folder with the '
-          '.LVL/.DDV files, or the path of your mounted CD image (or its '
-          '.ISO file).' % GAMEFILES_DIR, file=sys.stderr)
     return None
+
+
+# ---------------------------------------------------------------------------
+# The guide folder, written when no source was found
+# ---------------------------------------------------------------------------
+# The loader fetches its game files from "gamefiles/", so that is also the
+# name of the folder this tool creates to tell the user what to put there.
+GAMEFILES_GUIDE = """ODDLY: YOUR GAME FILES
+======================
+
+This folder is empty because no source of game files was found.
+
+WHAT THIS IS FOR
+----------------
+This is the folder the loader downloads the game files from. Put your own
+copy of the game's files here, then serve this whole folder over HTTP: the
+loader fetches them once and keeps them in the browser cache, so the next
+visit starts instantly.
+
+YOU MUST OWN THE GAME
+---------------------
+This project ships no game data at all, and none is downloaded for you.
+You are responsible for what you place in this folder: you must own your
+own copy of Abe's Oddysee. The files you put here and any server you run
+with them are for your own use only. Redistributing them, or letting
+anyone else download them from your server, is your own responsibility.
+
+FILES REQUIRED (125: 14 levels and 111 cutscenes)
+--------------------------------------------------
+"""
+
+
+def write_gamefiles_guide(out_dir):
+    """Create the empty gamefiles folder with the readme that tells the user
+    what to drop in it. Returns the readme path, or None when the folder
+    already holds game files, which must never be touched."""
+    path = os.path.join(out_dir, GAMEFILES_DIR)
+    if os.path.isdir(path) and os.listdir(path):
+        return None
+    os.makedirs(path, exist_ok=True)
+    guide = os.path.join(path, 'readme.txt')
+    with open(guide, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write(GAMEFILES_GUIDE)
+        for name in REQUIRED:
+            fh.write('  %s\n' % name)
+    return guide
 
 
 def collect_from_dir(path):
@@ -458,7 +565,10 @@ def main():
     ap = argparse.ArgumentParser(description='Build a self contained www deployment folder.')
     ap.add_argument('source', nargs='?',
                     help='where the game files are: a mounted CD drive, a folder, '
-                         'or a .ISO image (auto detected in the current folder otherwise)')
+                         'or a .ISO image, which always wins when passed '
+                         '(otherwise a default GOG install, then a lone .ISO '
+                         'in this folder; with nothing found, the gamefiles '
+                         'guide folder is created)')
     ap.add_argument('--check', action='store_true',
                     help='pre flight check only, write nothing')
     ap.add_argument('--build', help='build number to stamp into www (default: the '
@@ -477,6 +587,23 @@ def main():
 
     source = find_game_source(args.source)
     if not source:
+        if args.check:
+            print('ERROR: no game files source: pass the folder, the mounted '
+                  'CD drive or the .ISO image to use.', file=sys.stderr)
+            return 1
+        # leave something to read instead of an empty error: the guide
+        # folder carries the name the loader itself fetches from
+        guide = write_gamefiles_guide(OUT_DIR)
+        if guide:
+            print('no game files source found.')
+            print('created %s' % guide)
+            print('put your own game files in it, then read the readme: it '
+                  'lists every file the loader expects.')
+        else:
+            print('ERROR: no game files source, and %s already holds files.'
+                  % os.path.join(OUT_DIR, GAMEFILES_DIR), file=sys.stderr)
+            print('pass the folder, the mounted CD drive or the .ISO image '
+                  'to use.', file=sys.stderr)
         return 1
 
     print('game files source: %s (%s)' % (source[0], source[1]))

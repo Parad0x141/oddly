@@ -41,6 +41,11 @@ class ChdirTest(unittest.TestCase):
         self.old_cwd = os.getcwd()
         self.addCleanup(os.chdir, self.old_cwd)
         os.chdir(self.tmp)
+        # the install folder lookup must not depend on a game being
+        # installed on the machine that runs the tests
+        real = package_web.install_dirs
+        package_web.install_dirs = lambda: []
+        self.addCleanup(setattr, package_web, 'install_dirs', real)
 
     def run_main(self, *argv):
         old_argv = sys.argv
@@ -65,6 +70,7 @@ class ChdirTest(unittest.TestCase):
         for name in (names if names is not None else package_web.REQUIRED):
             with open(os.path.join(package_web.GAMEFILES_DIR, name), 'wb') as fh:
                 fh.write(b'x')
+        return package_web.GAMEFILES_DIR
 
 
 class RequiredListTest(unittest.TestCase):
@@ -137,22 +143,16 @@ class FindGameSourceTest(ChdirTest):
     def test_explicit_path_must_exist(self):
         self.assertIsNone(package_web.find_game_source('missing'))
 
-    def test_gamefiles_folder_is_used(self):
+    def test_gamefiles_folder_is_not_a_source(self):
+        # the guide folder is written for the user to fill in, this tool
+        # never reads it back: only an argument, an install or an ISO count
         self.make_gamefiles()
-        self.assertEqual(package_web.find_game_source(None),
-                         ('dir', os.path.join('.', package_web.GAMEFILES_DIR)))
+        self.assertIsNone(package_web.find_game_source(None))
 
     def test_iso_is_auto_detected(self):
         with open('game.iso', 'wb') as fh:
             fh.write(b'x')
         self.assertEqual(package_web.find_game_source(None), ('iso', 'game.iso'))
-
-    def test_gamefiles_folder_wins_over_an_iso(self):
-        self.make_gamefiles()
-        with open('game.iso', 'wb') as fh:
-            fh.write(b'x')
-        code, out = None, None
-        self.assertEqual(package_web.find_game_source(None)[0], 'dir')
 
     def test_several_isos_without_parameter_is_an_error(self):
         for n in ('a.iso', 'b.iso'):
@@ -163,33 +163,71 @@ class FindGameSourceTest(ChdirTest):
     def test_no_source_at_all_is_an_error(self):
         self.assertIsNone(package_web.find_game_source(None))
 
+    def test_default_install_folder_is_used(self):
+        # a default GOG or Steam install, picked up without an argument
+        os.makedirs('installed')
+        for name in package_web.REQUIRED:
+            with open(os.path.join('installed', name), 'wb') as fh:
+                fh.write(b'x')
+        package_web.install_dirs = lambda: ['installed']
+        self.assertEqual(package_web.find_game_source(None), ('dir', 'installed'))
+
+    def test_incomplete_install_folder_is_skipped(self):
+        # a folder that only looks like an install must not be picked
+        os.makedirs('installed')
+        with open(os.path.join('installed', 's1.lvl'), 'wb') as fh:
+            fh.write(b'x')
+        package_web.install_dirs = lambda: ['installed']
+        self.assertIsNone(package_web.find_game_source(None))
+
+    def test_install_folder_wins_over_gamefiles(self):
+        # a default install is the preferred source, the working folder only
+        # comes into play when no install is found
+        self.make_gamefiles()
+        os.makedirs('installed')
+        for name in package_web.REQUIRED:
+            with open(os.path.join('installed', name), 'wb') as fh:
+                fh.write(b'x')
+        package_web.install_dirs = lambda: ['installed']
+        self.assertEqual(package_web.find_game_source(None), ('dir', 'installed'))
+
+    def test_argument_wins_over_an_install(self):
+        # an explicit folder, drive or image is a manual override
+        os.makedirs('given')
+        os.makedirs('installed')
+        for name in package_web.REQUIRED:
+            with open(os.path.join('installed', name), 'wb') as fh:
+                fh.write(b'x')
+        package_web.install_dirs = lambda: ['installed']
+        self.assertEqual(package_web.find_game_source('given'), ('dir', 'given'))
+
 
 class DeployTest(ChdirTest):
     def test_check_on_incomplete_set_fails(self):
         self.make_run_files()
-        self.make_gamefiles(['s1.lvl'])
-        code, out = self.run_main('--check')
+        src = self.make_gamefiles(['s1.lvl'])
+        code, out = self.run_main(src, '--check')
         self.assertEqual(code, 1)
         self.assertFalse(os.path.exists(package_web.OUT_DIR), '--check must write nothing')
 
     def test_check_on_complete_set_ok(self):
         self.make_run_files()
-        self.make_gamefiles()
-        code, out = self.run_main('--check')
+        src = self.make_gamefiles()
+        code, out = self.run_main(src, '--check')
         self.assertEqual(code, 0)
         self.assertIn('OK', out)
         self.assertFalse(os.path.exists(package_web.OUT_DIR))
 
     def test_missing_run_files_is_an_error(self):
-        self.make_gamefiles()
-        code, out = self.run_main()
+        src = self.make_gamefiles()
+        code, out = self.run_main(src)
         self.assertEqual(code, 1)
         self.assertIn('relive.wasm', out)
 
     def test_deployed_contains_everything_needed_to_run(self):
         self.make_run_files()
-        self.make_gamefiles([n.upper() for n in package_web.REQUIRED])  # CD like case
-        code, out = self.run_main()
+        src = self.make_gamefiles([n.upper() for n in package_web.REQUIRED])  # CD like case
+        code, out = self.run_main(src)
         self.assertEqual(code, 0)
 
         deployed = package_web.OUT_DIR
@@ -222,8 +260,8 @@ class DeployTest(ChdirTest):
 
     def test_run_files_are_moved_not_copied(self):
         self.make_run_files()
-        self.make_gamefiles()
-        self.run_main()
+        src = self.make_gamefiles()
+        self.run_main(src)
         with open(os.path.join(package_web.OUT_DIR, 'app.js'), 'rb') as fh:
             self.assertEqual(fh.read(), b'run app.js')
         for name in package_web.RUN_FILES:
@@ -233,8 +271,8 @@ class DeployTest(ChdirTest):
         # for hosts that refuse .lvl or .ddv: the server name carries .bin,
         # the name the engine gets in memory stays real
         self.make_run_files()
-        self.make_gamefiles()
-        code, out = self.run_main('--upload-safe')
+        src = self.make_gamefiles()
+        code, out = self.run_main(src, '--upload-safe')
         self.assertEqual(code, 0)
         gamefiles = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR)
         names = sorted(os.listdir(gamefiles))
@@ -248,8 +286,8 @@ class DeployTest(ChdirTest):
 
     def test_build_number_is_stamped(self):
         self.make_run_files()
-        self.make_gamefiles()
-        code, out = self.run_main('--build', '42')
+        src = self.make_gamefiles()
+        code, out = self.run_main(src, '--build', '42')
         self.assertEqual(code, 0)
         self.assertIn('build42', out)
         with open(os.path.join(package_web.OUT_DIR, 'index.html'), encoding='utf-8') as fh:
@@ -266,11 +304,46 @@ class DeployTest(ChdirTest):
 
     def test_second_run_is_a_clear_error(self):
         self.make_run_files()
-        self.make_gamefiles()
-        self.assertEqual(self.run_main()[0], 0)
-        code, out = self.run_main()
+        src = self.make_gamefiles()
+        self.assertEqual(self.run_main(src)[0], 0)
+        code, out = self.run_main(src)
         self.assertEqual(code, 1, 'the run files were consumed by the first run')
         self.assertIn('run the engine build first', out.lower())
+
+    def test_no_source_leaves_the_guide_folder(self):
+        # nothing to package: the user gets a readable folder instead of an
+        # empty error, holding the full file list and the legal note
+        self.make_run_files()
+        code, out = self.run_main()
+        self.assertEqual(code, 1)
+        guide = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR,
+                             'readme.txt')
+        self.assertTrue(os.path.isfile(guide), 'the guide folder must be created')
+        with open(guide, encoding='utf-8') as fh:
+            text = fh.read()
+        for name in package_web.REQUIRED:
+            self.assertIn(name, text, name)
+        self.assertIn('own copy', text, 'the legal note must be there')
+        self.assertIn('your own responsibility', text, 'the legal note must be there')
+        self.assertIn('readme', out.lower(), 'the console must point at it')
+
+    def test_check_writes_nothing_without_a_source(self):
+        self.make_run_files()
+        code, out = self.run_main('--check')
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(package_web.OUT_DIR),
+                         '--check must write nothing')
+
+    def test_guide_never_touches_existing_files(self):
+        # a folder left by a previous run is never overwritten
+        path = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR)
+        os.makedirs(path)
+        keep = os.path.join(path, 's1.lvl')
+        with open(keep, 'wb') as fh:
+            fh.write(b'keep')
+        self.assertIsNone(package_web.write_gamefiles_guide(package_web.OUT_DIR))
+        with open(keep, 'rb') as fh:
+            self.assertEqual(fh.read(), b'keep')
 
 
 class DeployFromIsoTest(ChdirTest):

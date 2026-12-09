@@ -43,7 +43,7 @@ The loader creates the canvas context first with `preserveDrawingBuffer: true` a
 
 ## 5 and 6: game files in, once
 
-The game files arrive as a folder or as an original CD `.ISO` image. `web/iso.js` is a small ISO9660 + Joliet reader (standard library of the browser only) that extracts the `.LVL` and `.DDV` files by 2048 byte sectors, never loading the image into memory. Whatever the source, the files are staged into MEMFS under lowercase names (the engine lowercases every path it opens), and the download path stores them once in IndexedDB so a second visit starts instantly.
+The game files arrive as a folder or as an original CD `.ISO` image. `web/iso.js` is a small ISO9660 + Joliet reader (standard library of the browser only) that extracts the `.LVL` and `.DDV` files by 2048 byte sectors, never loading the image into memory. Whatever the source, the files are staged into MEMFS under lowercase names, and the engine folds every path it opens to lowercase on the way in (patch 8 in [RELIVE_PATCHES.md](RELIVE_PATCHES.md)), because MEMFS is case sensitive while the engine's own tables use uppercase. The download path stores them once in IndexedDB so a second visit starts instantly.
 
 ## 7: display filters
 
@@ -56,6 +56,10 @@ A second canvas on top of the game canvas renders the frame through a small frag
 ## 9: the deployment tool
 
 `tools/package_web.py` checks the run files and the 125 game files (14 levels + 111 cutscenes, case insensitive, an incomplete set is refused), then writes a `www` folder: the runtime, `gamefiles/`, `manifest.json` and `run.bat`. The run files are moved in, the game files are copied out of their source, which may be a read only mounted image. It stamps a build number (the git commit count, or `--build N`) into the page title and the manifest.
+
+The source is an argument (a folder, a mounted CD drive, a `.ISO` image), then a default install of the game (the GOG folder, then whatever GOG wrote in the registry), then a lone `.ISO` in the working folder. An argument always wins when passed. Every install candidate is checked against the required list before being picked, so a folder that only looks like an install falls through to the next one, and the log always prints which source won.
+
+When no source is found the tool writes `www/gamefiles/readme.txt` instead of failing cold. `gamefiles/` is the folder the loader fetches from, so the readme sits exactly where the user has to act: it lists all 125 required files, explains that dropping them there lets the loader cache them for the next visit, and states that the user must own the game and is responsible for whatever their own server delivers. The console points at that readme. A `--check` run still writes nothing at all.
 
 ---
 
