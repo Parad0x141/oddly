@@ -92,7 +92,7 @@
   .toolbar, .row, .drawer-tools {
     display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center;
   }
-  .toolbar button, .row button, .drawer button {
+  .toolbar button, .row button, .drawer button, .menu-fab {
     background: var(--glass); color: var(--text);
     border: 1px solid var(--stroke); border-radius: 11px;
     padding: 9px 17px; font: 600 13.5px/1 "Segoe UI", system-ui, sans-serif;
@@ -102,13 +102,13 @@
                 box-shadow .15s ease;
   }
   .toolbar button:hover:not(:disabled), .row button:hover:not(:disabled),
-  .drawer button:hover:not(:disabled) {
+  .drawer button:hover:not(:disabled), .menu-fab:hover {
     background: var(--glass-hi); transform: translateY(-1px);
     border-color: rgba(232, 163, 61, .45);
     box-shadow: 0 6px 22px rgba(232, 163, 61, .14);
   }
   .toolbar button:active:not(:disabled), .row button:active:not(:disabled),
-  .drawer button:active:not(:disabled) { transform: translateY(0); }
+  .drawer button:active:not(:disabled), .menu-fab:active { transform: translateY(0); }
   .toolbar button:disabled, .row button:disabled, .drawer button:disabled {
     opacity: .45; cursor: default; transform: none; box-shadow: none;
   }
