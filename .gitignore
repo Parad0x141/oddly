@@ -21,12 +21,12 @@ Scripts/Hex2Bits.py
 # --- Web port --------------------------------------------------------------
 # Never commit game data: this project redistributes NO game assets.
 # (created by tools/package_web.py from the user's own copy)
-/web/gamefiles/
-/web/manifest.json
+/out/gamefiles/
+/out/manifest.json
 
 # Build artifacts, auto-copied from build/Source/relive/ by the post-build step
-/web/relive.js
-/web/relive.wasm
+/out/relive.js
+/out/relive.wasm
 
 # Local copy of the original game data (user-supplied, copyrighted).
 # NEVER commit this: the project redistributes no game assets.

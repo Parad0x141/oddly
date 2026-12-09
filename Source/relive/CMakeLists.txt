@@ -52,14 +52,14 @@ if (EMSCRIPTEN)
         "SHELL:-sASSERTIONS=0"
     )
 
-    # Copy the loader + wasm next to web/index.html so the self-contained
-    # web/ folder always matches the last build (no manual copy step).
+    # Copy the loader + wasm next to out/index.html so the self-contained
+    # out/ folder always matches the last build (no manual copy step).
     add_custom_command(TARGET relive POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE_DIR:relive>/relive.js"
-            "${CMAKE_SOURCE_DIR}/web/relive.js"
+            "${CMAKE_SOURCE_DIR}/out/relive.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE_DIR:relive>/relive.wasm"
-            "${CMAKE_SOURCE_DIR}/web/relive.wasm"
-        COMMENT "Copying relive.js / relive.wasm to web/")
+            "${CMAKE_SOURCE_DIR}/out/relive.wasm"
+        COMMENT "Copying relive.js / relive.wasm to out/")
 endif()

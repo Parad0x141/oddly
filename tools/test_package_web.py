@@ -21,7 +21,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TOOLS)
-FIXTURE_ISO = os.path.join(ROOT, 'web', 'tests', 'fixtures', 'test.iso')
+FIXTURE_ISO = os.path.join(ROOT, 'out', 'tests', 'fixtures', 'test.iso')
 
 sys.path.insert(0, TOOLS)
 import package_web  # noqa: E402
@@ -46,6 +46,11 @@ class ChdirTest(unittest.TestCase):
         real = package_web.install_dirs
         package_web.install_dirs = lambda: []
         self.addCleanup(setattr, package_web, 'install_dirs', real)
+        # same for the runtime lookup: it must never escape the throwaway
+        # folder and pick up the real out/ of this checkout
+        real_root = package_web.REPO_ROOT
+        package_web.REPO_ROOT = self.tmp
+        self.addCleanup(setattr, package_web, 'REPO_ROOT', real_root)
 
     def run_main(self, *argv):
         old_argv = sys.argv
@@ -92,7 +97,7 @@ class RequiredListTest(unittest.TestCase):
         self.assertIn('run.bat', ['run.bat'])  # generated, not copied
 
 
-class IsoListFilesTest(unittest.TestCase):
+class IsoListFilesTest(ChdirTest):
     """The ISO reader against the committed fixture (see tools/make_test_iso.py)."""
 
     @classmethod
@@ -202,6 +207,48 @@ class FindGameSourceTest(ChdirTest):
         self.assertEqual(package_web.find_game_source('given'), ('dir', 'given'))
 
 
+class FindRunDirTest(ChdirTest):
+    """The runtime folder lookup: out/ first, never outside the checkout."""
+
+    def make_run_dir(self, path):
+        os.makedirs(path, exist_ok=True)
+        for name in package_web.RUN_FILES:
+            with open(os.path.join(path, name), 'w', encoding='utf-8') as fh:
+                fh.write('x')
+
+    def test_out_under_the_current_folder_wins(self):
+        self.make_run_dir(os.path.join('.', 'out'))
+        self.make_run_dir('.')
+        self.assertEqual(package_web.find_run_dir(), os.path.join('.', 'out'))
+
+    def test_the_current_folder_is_used_when_run_from_inside_out(self):
+        # run from within out/ itself: no out/out anywhere, . holds the set
+        self.make_run_dir('.')
+        self.assertEqual(package_web.find_run_dir(), '.')
+
+    def test_the_checkouts_out_is_the_fallback(self):
+        # run from anywhere else (the tools folder, a temp folder): the
+        # out/ next to this script's checkout still resolves
+        other = os.path.join(self.tmp, 'checkout')
+        package_web.REPO_ROOT = other          # a checkout that is not cwd
+        self.make_run_dir(os.path.join(other, 'out'))
+        self.assertEqual(package_web.find_run_dir(),
+                         os.path.join(other, 'out'))
+
+    def test_an_incomplete_out_falls_through(self):
+        # a half written out/ must not hide a complete folder further down
+        os.makedirs('out')
+        with open(os.path.join('out', 'index.html'), 'w', encoding='utf-8') as fh:
+            fh.write('x')
+        self.make_run_dir('.')
+        self.assertEqual(package_web.find_run_dir(), '.')
+
+    def test_nothing_complete_points_at_the_expected_folder(self):
+        # for the error message: the place the build is supposed to write to
+        os.makedirs('out')
+        self.assertEqual(package_web.find_run_dir(), os.path.join('.', 'out'))
+
+
 class DeployTest(ChdirTest):
     def test_check_on_incomplete_set_fails(self):
         self.make_run_files()
@@ -233,8 +280,8 @@ class DeployTest(ChdirTest):
         deployed = package_web.OUT_DIR
         for name in package_web.RUN_FILES:
             self.assertTrue(os.path.isfile(os.path.join(deployed, name)), name)
-        self.assertFalse(os.path.exists('index.html'),
-                         'run files must be moved, not copied')
+        self.assertTrue(os.path.isfile('index.html'),
+                        'the run files must be copied, out/ stays whole')
         self.assertTrue(os.path.isdir(package_web.GAMEFILES_DIR),
                         'the game files source folder must be preserved')
 
@@ -258,14 +305,16 @@ class DeployTest(ChdirTest):
         self.assertIn('8080', runner)
         self.assertIn('Copyright (c) 2026 Cyril Bouvier', runner)
 
-    def test_run_files_are_moved_not_copied(self):
+    def test_run_files_are_copied_not_consumed(self):
+        # the run folder is the tracked loader plus the last build: it must
+        # survive packaging so the next build starts from it
         self.make_run_files()
         src = self.make_gamefiles()
         self.run_main(src)
         with open(os.path.join(package_web.OUT_DIR, 'app.js'), 'rb') as fh:
             self.assertEqual(fh.read(), b'run app.js')
         for name in package_web.RUN_FILES:
-            self.assertFalse(os.path.exists(name), name + ' must be gone from the source')
+            self.assertTrue(os.path.exists(name), name + ' must stay in the source')
 
     def test_upload_safe_names_disguise_the_extensions(self):
         # for hosts that refuse .lvl or .ddv: the server name carries .bin,
@@ -302,13 +351,14 @@ class DeployTest(ChdirTest):
         self.assertTrue(num.isdigit(), num)
         self.assertEqual(package_web.build_number('7'), '7', 'explicit wins')
 
-    def test_second_run_is_a_clear_error(self):
+    def test_second_run_works(self):
+        # the run files are copied, not consumed: packaging twice is fine
         self.make_run_files()
         src = self.make_gamefiles()
         self.assertEqual(self.run_main(src)[0], 0)
         code, out = self.run_main(src)
-        self.assertEqual(code, 1, 'the run files were consumed by the first run')
-        self.assertIn('run the engine build first', out.lower())
+        self.assertEqual(code, 0, 'the run files must still be there')
+        self.assertTrue(os.path.isfile(os.path.join(package_web.OUT_DIR, 'app.js')))
 
     def test_no_source_leaves_the_guide_folder(self):
         # nothing to package: the user gets a readable folder instead of an
@@ -316,9 +366,11 @@ class DeployTest(ChdirTest):
         self.make_run_files()
         code, out = self.run_main()
         self.assertEqual(code, 1)
-        guide = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR,
+        guide = os.path.join(package_web.find_run_dir(), package_web.GAMEFILES_DIR,
                              'readme.txt')
         self.assertTrue(os.path.isfile(guide), 'the guide folder must be created')
+        self.assertFalse(os.path.exists(package_web.OUT_DIR),
+                         'no source means no www folder')
         with open(guide, encoding='utf-8') as fh:
             text = fh.read()
         for name in package_web.REQUIRED:
@@ -336,12 +388,12 @@ class DeployTest(ChdirTest):
 
     def test_guide_never_touches_existing_files(self):
         # a folder left by a previous run is never overwritten
-        path = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR)
+        path = os.path.join(package_web.find_run_dir(), package_web.GAMEFILES_DIR)
         os.makedirs(path)
         keep = os.path.join(path, 's1.lvl')
         with open(keep, 'wb') as fh:
             fh.write(b'keep')
-        self.assertIsNone(package_web.write_gamefiles_guide(package_web.OUT_DIR))
+        self.assertIsNone(package_web.write_gamefiles_guide(package_web.find_run_dir()))
         with open(keep, 'rb') as fh:
             self.assertEqual(fh.read(), b'keep')
 

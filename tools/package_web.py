@@ -3,19 +3,25 @@
 # SPDX-License-Identifier: MIT
 """package_web.py: a self contained deployment tool.
 
-It does not build anything: give it the built run files plus your own
-game files, and it produces a folder you can drop onto any HTTP server.
+It does not build anything: it takes the built runtime plus your own game
+files, and produces a folder you can drop onto any HTTP server.
 
-Contract: put this script in a folder, any name, together with the run
-files (index.html, iso.js, app.js, relive.js, relive.wasm, run_local_server.py).
-Next to them, at your choice, either:
+Contract: the runtime lives in the out/ folder of this checkout (the
+loader, tracked by git, plus relive.js and relive.wasm written there by
+the engine build). This script finds it on its own, wherever it is run
+from. The game files come from:
 
-  * a folder named "gamefiles" holding the .LVL/.DDV files, or
   * a path given on the command line: the drive of your mounted CD image,
-    a folder with the files, or the .ISO image itself.
+    a folder with the files, or the .ISO image itself (always wins), or
+  * a default install of the game (GOG), or
+  * a lone .ISO image in the current folder.
 
-When everything is there (the run files complete, and the 125 game files
-found and valid), the tool writes a "www" folder, named like the document
+With no source at all the tool writes out/gamefiles/readme.txt instead:
+it lists the 125 files to drop there and the legal note, so a first run
+without a source still tells the user exactly what to do.
+
+When everything is there (runtime complete, and the 125 game files found
+and valid), the tool writes a "www" folder, named like the document
 folders of web servers so there is no way to get it wrong. It holds the
 runtime and the game files the loader needs. Drag and drop the CONTENTS
 of www onto your HTTP server and it works. run.bat is also generated to
@@ -26,14 +32,14 @@ found, case insensitive. An incomplete set is refused: the engine
 silently skips missing cutscenes and would break the game order.
 
 Usage:
-    python package_web.py                       # gamefiles/ or one .ISO here
-    python package_web.py "D:"                  # mounted CD drive
-    python package_web.py "path/to/Abe.iso"     # the image itself
-    python package_web.py --check               # pre flight check only
+    python tools/package_web.py                 # auto detected source
+    python tools/package_web.py "D:"            # mounted CD drive
+    python tools/package_web.py "path/to/Abe.iso"   # the image itself
+    python tools/package_web.py --check         # pre flight check only
 
-The run files are MOVED into www (the working folder is consumed). The
-game files are COPIED out of their source, which may be a read only
-mounted image.
+The run files are COPIED into www: out/ stays whole, the next build
+starts from it. The game files are COPIED out of their source, which may
+be a read only mounted image.
 
 Exit codes: 0 = www ready (or check ok), 1 = error.
 """
@@ -185,14 +191,43 @@ assert sum(1 for n in REQUIRED if n.endswith('.lvl')) == 14, 'REQUIRED must list
 assert sum(1 for n in REQUIRED if n.endswith('.ddv')) == 111, 'REQUIRED must list 111 cutscenes'
 
 # ---------------------------------------------------------------------------
-# The built run files, expected in the current directory. Any folder holding
-# this set works: this tool never assumes a particular build layout.
+# The run files: everything the page needs except the game files. They live
+# in out/ next to this checkout (relive.js / relive.wasm land there from the
+# engine build, the loader is tracked there), so the tool finds them on its
+# own, whatever the current folder is.
 # ---------------------------------------------------------------------------
 RUN_FILES = ['index.html', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'run_local_server.py']
 
+RUN_DIR_NAME = 'out'
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = 'www'
 GAMEFILES_DIR = 'gamefiles'
 ISO_SECTOR = 2048
+
+
+def find_run_dir(candidates=None):
+    """The folder holding the run files.
+
+    Order: out/ under the current folder, the current folder itself (when
+    run from inside out/), then the out/ of the checkout this script belongs
+    to, so `python tools/package_web.py` works from anywhere. The first
+    folder holding the whole set wins; without a complete set the first
+    folder that exists is returned, so the error message can point at the
+    place the build is expected to write to.
+    """
+    if candidates is None:
+        candidates = [
+            os.path.join('.', RUN_DIR_NAME),
+            '.',
+            os.path.join(REPO_ROOT, RUN_DIR_NAME),
+        ]
+    for path in candidates:
+        if all(os.path.isfile(os.path.join(path, n)) for n in RUN_FILES):
+            return path
+    for path in candidates:
+        if os.path.isdir(path):
+            return path
+    return candidates[0]
 
 
 # ---------------------------------------------------------------------------
@@ -488,25 +523,27 @@ RUN_BAT = (
 )
 
 
-def check_run_files():
-    missing = [n for n in RUN_FILES if not os.path.isfile(os.path.join('.', n))]
+def check_run_files(run_dir):
+    missing = [n for n in RUN_FILES if not os.path.isfile(os.path.join(run_dir, n))]
     return missing
 
 
-def build_deployed(entries, out_dir, num=None, upload_safe=False):
+def build_deployed(entries, out_dir, run_dir, num=None, upload_safe=False):
     """Create the www deployment folder.
 
-    The run files are moved in (the working folder is consumed). The game
-    files are copied out of their source, which may be a read only mounted
-    image. With upload_safe the server names get a .bin suffix so picky
-    hosts that refuse .lvl or .ddv still accept them: the manifest keeps
-    both names, the loader fetches the url and stores the name in memory."""
+    The run files are copied out of run_dir, which stays whole: it is the
+    tracked loader folder plus the last engine build, and the next build
+    starts from it. The game files are copied out of their source, which may
+    be a read only mounted image. With upload_safe the server names get a
+    .bin suffix so picky hosts that refuse .lvl or .ddv still accept them:
+    the manifest keeps both names, the loader fetches the url and stores the
+    name in memory."""
     _remove_path(out_dir)             # old dir or junction, never its target
     os.makedirs(os.path.join(out_dir, GAMEFILES_DIR))
 
-    # 1. the run files are moved, not copied
+    # 1. the run files are copied in
     for name in RUN_FILES:
-        src = os.path.join('.', name)
+        src = os.path.join(run_dir, name)
         dst = os.path.join(out_dir, name)
         if name == 'index.html' and num:
             # stamp the build number into the page title
@@ -516,9 +553,8 @@ def build_deployed(entries, out_dir, num=None, upload_safe=False):
                           '<title>Oddly [build%s]</title>' % num, page, count=1)
             with open(dst, 'w', encoding='utf-8', newline='\n') as fh:
                 fh.write(page)
-            os.remove(src)
         else:
-            shutil.move(src, dst)
+            shutil.copy2(src, dst)
 
     # 2. the game files, copied under their lowercase names
     manifest_files = []
@@ -585,6 +621,8 @@ def main():
     else:
         print('note: no build number (no git checkout found), pass --build N to stamp one')
 
+    run_dir = find_run_dir()
+
     source = find_game_source(args.source)
     if not source:
         if args.check:
@@ -593,7 +631,7 @@ def main():
             return 1
         # leave something to read instead of an empty error: the guide
         # folder carries the name the loader itself fetches from
-        guide = write_gamefiles_guide(OUT_DIR)
+        guide = write_gamefiles_guide(run_dir)
         if guide:
             print('no game files source found.')
             print('created %s' % guide)
@@ -601,7 +639,7 @@ def main():
                   'lists every file the loader expects.')
         else:
             print('ERROR: no game files source, and %s already holds files.'
-                  % os.path.join(OUT_DIR, GAMEFILES_DIR), file=sys.stderr)
+                  % os.path.join(run_dir, GAMEFILES_DIR), file=sys.stderr)
             print('pass the folder, the mounted CD drive or the .ISO image '
                   'to use.', file=sys.stderr)
         return 1
@@ -628,26 +666,26 @@ def main():
               'and break the intended order of levels/FMVs.', file=sys.stderr)
         return 1
 
-    run_missing = check_run_files()
+    run_missing = check_run_files(run_dir)
     if run_missing:
-        print('\nMISSING built file(s) in %s:' % os.getcwd(), file=sys.stderr)
+        print('\nMISSING built file(s) in %s:' % run_dir, file=sys.stderr)
         for name in run_missing:
             print('  - %s' % name, file=sys.stderr)
-        print('\nRun the engine build first, or run this from the folder that '
-              'holds the built files.', file=sys.stderr)
+        print('\nRun the engine build first: it writes relive.js and '
+              'relive.wasm into %s.' % run_dir, file=sys.stderr)
         return 1
 
     if args.check:
         print('OK: complete set, ready to deploy.')
         return 0
 
-    total = build_deployed(entries, OUT_DIR, num, args.upload_safe)
+    total = build_deployed(entries, OUT_DIR, run_dir, num, args.upload_safe)
     print('created  : %s/' % OUT_DIR)
     if num:
         print('  build     : build%s (stamped in the page title and manifest)' % num)
     if args.upload_safe:
         print('  naming    : game files are *.lvl.bin / *.ddv.bin on the server')
-    print('  run files : %s (moved)' % ', '.join(RUN_FILES))
+    print('  run files : %s (copied from %s)' % (', '.join(RUN_FILES), run_dir))
     print('  gamefiles : %d files copied -> %s/%s' % (len(REQUIRED), OUT_DIR, GAMEFILES_DIR))
     print('  manifest  : %s/manifest.json' % OUT_DIR)
     print('  runner    : %s/run.bat (local play)' % OUT_DIR)

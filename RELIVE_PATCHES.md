@@ -43,7 +43,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 
 ## 5: Emscripten build target and link options
 
-`Source/relive/CMakeLists.txt`: an `if(EMSCRIPTEN)` branch that builds the executable without `resource.rc` and the `WIN32` subsystem (neither exists on the web), adds the Emscripten link options, and copies `relive.js` / `relive.wasm` into `web/` after each build so the deployable folder always matches the last compile. The flags are explained in [EMSCRIPTEN.md](EMSCRIPTEN.md).
+`Source/relive/CMakeLists.txt`: an `if(EMSCRIPTEN)` branch that builds the executable without `resource.rc` and the `WIN32` subsystem (neither exists on the web), adds the Emscripten link options, and copies `relive.js` / `relive.wasm` into `out/` after each build so the deployable folder always matches the last compile. The flags are explained in [EMSCRIPTEN.md](EMSCRIPTEN.md).
 
 **Upstream:** partly. The `EMSCRIPTEN` branch is a reasonable contribution; the specific link flags encode this port choices.
 

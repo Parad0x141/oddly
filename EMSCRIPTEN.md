@@ -25,8 +25,8 @@ The stylesheet rule `width: 640px` still applied on paper, and yet the canvas wa
 ### The three layers of defense
 
 1. **The engine patch** (root cause): the window is created with `SDL_WINDOW_OPENGL` and ES 2.0 attributes, so no recreate ever happens. See patch 1 in [RELIVE_PATCHES.md](RELIVE_PATCHES.md).
-2. **The stylesheet** (`web/index.html`): `width: 640px !important` beats any non important inline style SDL may write, now or in a future SDL version.
-3. **The canvas guard** (`web/app.js`): reasserts 640x480 as inline `!important` on every style mutation and logs every attempt as `[canvas-guard]`, so a regression is visible in the console instead of silent.
+2. **The stylesheet** (`out/index.html`): `width: 640px !important` beats any non important inline style SDL may write, now or in a future SDL version.
+3. **The canvas guard** (`out/app.js`): reasserts 640x480 as inline `!important` on every style mutation and logs every attempt as `[canvas-guard]`, so a regression is visible in the console instead of silent.
 
 ## 2. Build flags explained
 

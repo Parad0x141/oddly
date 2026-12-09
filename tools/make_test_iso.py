@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cyril Bouvier (parad0x141)
 # SPDX-License-Identifier: MIT
-"""Generate the tiny ISO fixture used by web/tests.html.
+"""Generate the tiny ISO fixture used by out/tests.html.
 
 Development only: requires pycdlib (pip install pycdlib). The generated
 image is committed, so contributors only need this script when changing
@@ -24,7 +24,7 @@ import sys
 import pycdlib
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   'web', 'tests', 'fixtures', 'test.iso')
+                   'out', 'tests', 'fixtures', 'test.iso')
 
 FILES = [
     ('/ABEMORPH.DDV;1', '/ABEMORPH.ddv', b'A' * 512),

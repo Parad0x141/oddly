@@ -1,4 +1,4 @@
-<h1 align="center"><img src="web/oddly-logo.webp" alt="Oddly" width="640"></h1>
+<h1 align="center"><img src="out/oddly-logo.webp" alt="Oddly" width="640"></h1>
 
 **Oddworld: Abe's Oddysee (1997), in your browser.**
 *No installer, no client, no upload. Just Abe in a tab.*
@@ -28,7 +28,7 @@
 
 ## Build it yourself
 
-Oddly is three pieces: the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine in `Source/`, the C++17 rebuild of the original Oddworld engines; the Emscripten compiler and its SDL3 port, which turn that C++ into WebAssembly with window, input and audio; and the web layer in `web/`, plain HTML, CSS and JavaScript that stages your game files and drives the page.
+Oddly is three pieces: the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine in `Source/`, the C++17 rebuild of the original Oddworld engines; the Emscripten compiler and its SDL3 port, which turn that C++ into WebAssembly with window, input and audio; and the web layer in `out/`, plain HTML, CSS and JavaScript that stages your game files and drives the page.
 
 The bootstrap script is the recommended way. If you would rather compile manually, the instructions are below.
 
@@ -40,7 +40,7 @@ cd oddly
 ./bootstrap.sh          # Windows PowerShell: .\bootstrap.ps1
 ```
 
-It installs the Emscripten SDK if needed, builds the SDL3 port, and compiles the engine. The result lands in `web/` (`relive.js` and `relive.wasm`).
+It installs the Emscripten SDK if needed, builds the SDL3 port, and compiles the engine. The result lands in `out/` (`relive.js` and `relive.wasm`).
 
 On Windows, open PowerShell as administrator: the tool installs then run without UAC prompts. If the script policy blocks scripts, launch it with `powershell -ExecutionPolicy Bypass -File bootstrap.ps1`.
 
@@ -65,7 +65,7 @@ embuilder build sdl3
 # configure (once)
 emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -B build
 
-# compile the engine: relive.js and relive.wasm are copied into web/
+# compile the engine: relive.js and relive.wasm are copied into out/
 cmake --build build --target relive
 ```
 

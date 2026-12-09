@@ -4,7 +4,7 @@ Self contained folder: open it through an HTTP server, never with `file://`
 (the browser blocks `fetch()` of `relive.js` / `relive.wasm` from local files).
 
 ```
-cd web
+cd out
 run_local_server.bat              # Windows, or: python run_local_server.py 8080
 # then open http://localhost:8080/
 ```

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cyril Bouvier (parad0x141)
 // SPDX-License-Identifier: MIT
 // Minimal ISO9660 + Joliet reader (pure functions, no DOM): extracted
-// here so it can be unit tested, see web/tests.html.
+// here so it can be unit tested, see out/tests.html.
     function isoSlice(file, offset, length) {
       return new Promise(function (res, rej) {
         var fr = new FileReader();

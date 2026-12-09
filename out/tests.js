@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cyril Bouvier (parad0x141)
 // SPDX-License-Identifier: MIT
 // Zero dependency unit tests for iso.js (the ISO reader).
-// Open web/tests.html in a browser (via run_local_server.py), results render here.
+// Open out/tests.html in a browser (via run_local_server.py), results render here.
 (async function () {
   var out = document.getElementById('out');
   var summary = document.getElementById('summary');

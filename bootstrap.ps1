@@ -9,7 +9,7 @@
 #
 # It installs what is missing: winget itself when needed, then git, CMake
 # and Python through it. It builds the SDL3 port once, then compiles the
-# engine. The result lands in web\: relive.js and relive.wasm.
+# engine. The result lands in out\: relive.js and relive.wasm.
 
 $ErrorActionPreference = 'Stop'
 # the progress bar makes Invoke-WebRequest crawl on large files (PowerShell 5.1)
@@ -237,5 +237,5 @@ cmake --build build --target relive
 if ($LASTEXITCODE -ne 0) { Write-Host 'the build failed'; exit 1 }
 
 Write-Host ''
-Write-Host 'DONE: all Mudokons accounted for. web\relive.js and web\relive.wasm are up to date.'
+Write-Host 'DONE: all Mudokons accounted for. out\relive.js and out\relive.wasm are up to date.'
 Write-Host 'Next: python tools\package_web.py "<your game files folder or CD .ISO>"'
