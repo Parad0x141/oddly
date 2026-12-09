@@ -84,8 +84,6 @@
 
     var consoleWin = null;
     var btnConsole = document.getElementById('btnConsole');
-    var ovConsoleBtn = document.getElementById('ovConsole');
-    var ovFsBtn = document.getElementById('ovFs');
 
     var CONSOLE_HTML =
       '<!DOCTYPE html><html><head><meta charset="utf-8">' +
@@ -129,8 +127,6 @@
       var open = !!(consoleWin && !consoleWin.closed);
       btnConsole.textContent = open ? '🖥 Close console' : '🖥 Console';
       btnConsole.className = open ? 'on' : '';
-      ovConsoleBtn.textContent = open ? '🖥 Close console' : '🖥 Console';
-      ovConsoleBtn.className = open ? 'on' : '';
     }
 
     function toggleConsole() {
@@ -158,7 +154,6 @@
     }
 
     btnConsole.addEventListener('click', toggleConsole);
-    ovConsoleBtn.addEventListener('click', toggleConsole);
 
     // ============================================================
     //  fullscreen (scale visually, never resize the CSS box:
@@ -198,8 +193,6 @@
       var on = !!document.fullscreenElement;
       btnFs.textContent = on ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
       btnFs.className = on ? 'on' : '';
-      ovFsBtn.textContent = on ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
-      ovFsBtn.className = on ? 'on' : '';
       applyFullscreenScale();
     });
     window.addEventListener('resize', applyFullscreenScale);
@@ -213,7 +206,6 @@
     // ============================================================
     var screenCanvas = document.getElementById('screen');
     var btnFilter = document.getElementById('btnFilter');
-    var ovFilterBtn = document.getElementById('ovFilter');
 
     // Create the GL context up front for the SDL canvas with preserveDrawingBuffer
     // and hand it to the engine (Module.preinitializedWebGLContext, the
@@ -366,7 +358,6 @@
     function updateFilterButtons() {
       var t = '🎨 Filter: ' + FILTERS[filterIndex].name;
       btnFilter.textContent = t;
-      ovFilterBtn.textContent = t;
     }
 
     function setFilter(idx) {
@@ -392,7 +383,6 @@
     }
 
     btnFilter.addEventListener('click', function () { setFilter(filterIndex + 1); });
-    ovFilterBtn.addEventListener('click', function () { setFilter(filterIndex + 1); });
     updateFilterButtons();
 
     // ============================================================
@@ -1005,85 +995,17 @@
     });
 
     // ============================================================
-    //  overlay menu (Esc): pure input routing, zero engine patch:
-    //    · Esc is NEVER swallowed: the game toggles its own pause menu
-    //      (PauseMenu runs its nested loop, audio stops on SND_StopAll),
-    //      and this overlay toggles at the same time.
-    //    · While the overlay is open, every other key/mouse event aimed
-    //      outside the overlay is stopped before SDL's listeners see it.
-    //    · keyup is always forwarded: keys held before the overlay opened
-    //      must still be released in the game.
-    //  The game yields to the browser every frame (PSX_VSync -> SDL_Delay
-    //  -> emscripten_sleep), so these listeners run even inside the
-    //  pause menu's nested loop.
+    //  Esc priority: while the drawer (page chrome) is open, Esc closes
+    //  it and never reaches the game. Otherwise Esc belongs to the game
+    //  alone: it drives the game's own pause menu, untouched.
     // ============================================================
-    var overlayEl = document.getElementById('overlay');
-    var overlayOpen = false;
-
-    function openOverlay() {
-      if (overlayOpen) return;
-      overlayOpen = true;
-      overlayEl.hidden = false;
-      log('Overlay menu open (Esc also reached the game).');
-    }
-
-    function closeOverlay() {
-      if (!overlayOpen) return;
-      overlayOpen = false;
-      overlayEl.hidden = true;
-      log('Overlay menu closed.');
-    }
-
-    ovFsBtn.addEventListener('click', toggleFullscreen);
-    document.getElementById('ovClose').addEventListener('click', function () {
-      // No Esc is sent: the game's pause menu stays open behind, ready to
-      // be driven directly (arrows/Enter/Esc flow to the game again).
-      closeOverlay();
-    });
-
-    // Events aimed at the overlay's own widgets must reach them; anything
-    // else (canvas, page behind the modal) must not reach the game.
-    function overlayBlocks(ev) {
-      return overlayOpen && started && !!ev.target &&
-             !overlayEl.contains(ev.target);
-    }
-
     window.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && drawerOpen()) {
-        // The drawer is page chrome: Esc closes it and stays out of the
-        // game entirely (no pause menu toggled behind it).
         if (!ev.repeat) closeDrawer();
-        ev.stopImmediatePropagation();
-        ev.preventDefault();
-        return;
-      }
-      if (!started) return;
-      if (ev.key === 'Escape') {
-        // Forwarded to the game unconditionally: only the overlay's own
-        // toggle ignores key auto repeat.
-        if (!ev.repeat) {
-          if (overlayOpen) closeOverlay(); else openOverlay();
-        }
-        return;
-      }
-      if (overlayBlocks(ev)) {
         ev.stopImmediatePropagation();
         ev.preventDefault();
       }
     }, true);
-
-    // keypress must die too: SDL turns it into text input (save menu).
-    // Mouse/pointer/wheel events are swallowed while the overlay is open.
-    ['keypress', 'mousedown', 'mouseup', 'click', 'auxclick', 'dblclick',
-     'contextmenu', 'wheel', 'mousemove', 'pointerdown', 'pointerup',
-     'pointermove'].forEach(function (type) {
-      window.addEventListener(type, function (ev) {
-        if (overlayBlocks(ev)) {
-          ev.stopImmediatePropagation();
-          ev.preventDefault();
-        }
-      }, true);
-    });
 
     // ============================================================
     //  canvas size guard: build 2026-12-04

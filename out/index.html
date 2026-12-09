@@ -88,11 +88,11 @@
   }
   .linkcard small { color: var(--muted); font-size: 12.5px; }
 
-  /* ---- buttons (toolbar / rows / drawer / overlay share the look) ---- */
-  .toolbar, .row, .ov-actions, .drawer-tools {
+  /* ---- buttons (toolbar / rows / drawer share the look) ---- */
+  .toolbar, .row, .drawer-tools {
     display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center;
   }
-  .toolbar button, .row button, .ov-box button, .drawer button {
+  .toolbar button, .row button, .drawer button {
     background: var(--glass); color: var(--text);
     border: 1px solid var(--stroke); border-radius: 11px;
     padding: 9px 17px; font: 600 13.5px/1 "Segoe UI", system-ui, sans-serif;
@@ -102,7 +102,7 @@
                 box-shadow .15s ease;
   }
   .toolbar button:hover:not(:disabled), .row button:hover:not(:disabled),
-  .ov-box button:hover, .drawer button:hover:not(:disabled) {
+  .drawer button:hover:not(:disabled) {
     background: var(--glass-hi); transform: translateY(-1px);
     border-color: rgba(232, 163, 61, .45);
     box-shadow: 0 6px 22px rgba(232, 163, 61, .14);
@@ -112,15 +112,15 @@
   .toolbar button:disabled, .row button:disabled, .drawer button:disabled {
     opacity: .45; cursor: default; transform: none; box-shadow: none;
   }
-  .toolbar button.on, .ov-box button.on, .drawer button.on {
+  .toolbar button.on, .drawer button.on {
     background: rgba(232, 163, 61, .18); border-color: var(--amber-soft);
     box-shadow: 0 0 18px rgba(232, 163, 61, .18);
   }
-  .row button.play, .ov-box button.primary {
+  .row button.play {
     background: linear-gradient(180deg, rgba(63, 174, 122, .30), rgba(63, 174, 122, .16));
     border-color: rgba(63, 174, 122, .5);
   }
-  .row button.play:hover:not(:disabled), .ov-box button.primary:hover {
+  .row button.play:hover:not(:disabled) {
     background: linear-gradient(180deg, rgba(63, 174, 122, .42), rgba(63, 174, 122, .22));
     border-color: rgba(96, 214, 156, .7);
     box-shadow: 0 6px 26px rgba(63, 174, 122, .22);
@@ -298,31 +298,6 @@
     flex-direction: column; align-items: stretch; flex-wrap: nowrap;
   }
 
-  /* ============================================================
-     Overlay menu (Esc): a pure-JS layer over the game. Esc is forwarded to
-     the engine too, so the game's own pause menu runs behind this overlay.
-     ============================================================ */
-  #overlay {
-    position: fixed; inset: 0; z-index: 40;
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(6, 7, 11, .78);
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  }
-  #overlay[hidden] { display: none; }
-  .ov-box {
-    background: linear-gradient(165deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .03));
-    border: 1px solid var(--stroke); border-radius: 18px;
-    border-top: 2px solid var(--amber-soft);
-    padding: 26px 30px; max-width: 480px; text-align: center;
-    display: flex; flex-direction: column; gap: 14px;
-    box-shadow: 0 30px 90px rgba(0, 0, 0, .65);
-  }
-  .ov-box h2 {
-    margin: 0; font-size: 18px; font-weight: 750; letter-spacing: .2px;
-    background: linear-gradient(180deg, #fff, #ffd9a0);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  .ov-box p { margin: 0; font-size: 13px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -348,9 +323,10 @@
     </nav>
   </header>
 
-  <!-- the only row above the screen: the display filters -->
+  <!-- the only row above the screen: display filter and fullscreen -->
   <div class="toolbar">
     <button id="btnFilter" type="button">🎨 Filter: Native</button>
+    <button id="btnFullscreen" type="button">⛶ Fullscreen</button>
   </div>
 
   <div id="stage">
@@ -431,28 +407,10 @@
     <div id="status">Waiting for the game files…</div>
 
     <div class="drawer-tools">
-      <button id="btnFullscreen" type="button">⛶ Fullscreen</button>
       <button id="btnConsole" type="button">🖥 Console</button>
       <button id="btnClearCache" type="button">🧹 Clear cache</button>
     </div>
   </aside>
-
-  <div id="overlay" hidden>
-    <div class="ov-box">
-      <h2>Menu</h2>
-      <p>Esc is sent to the game as well: its own pause menu is open behind
-         this overlay. Press Esc again to close both.</p>
-      <div class="ov-actions">
-        <button id="ovFs" type="button">⛶ Fullscreen</button>
-        <button id="ovFilter" type="button">🎨 Filter: Native</button>
-        <button id="ovConsole" type="button">🖥 Console</button>
-      </div>
-      <button id="ovClose" type="button" class="primary">▶ Close menu — control the game</button>
-      <p>While this overlay is open it captures the keyboard and the mouse.
-         “Close menu” hides it <em>without</em> touching the game's pause
-         menu, so you can navigate the game's own options directly.</p>
-    </div>
-  </div>
 
   <script src="./iso.js"></script>
   <script src="./app.js"></script>
