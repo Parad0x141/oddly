@@ -25,8 +25,8 @@ When everything is there (runtime complete, and the 125 game files found
 and valid), the tool writes a "www" folder, named like the document
 folders of web servers so there is no way to get it wrong. It holds the
 runtime and the game files the loader needs. Drag and drop the CONTENTS
-of www onto your HTTP server and it works. run.bat is also generated to
-play locally.
+of www onto your HTTP server and it works. run_local_server.bat serves it
+locally instead.
 
 Checks: the 125 canonical files (14 levels + 111 cutscenes) must all be
 found, case insensitive. An incomplete set is refused: the engine
@@ -197,7 +197,7 @@ assert sum(1 for n in REQUIRED if n.endswith('.ddv')) == 111, 'REQUIRED must lis
 # engine build, the loader is tracked there), so the tool finds them on its
 # own, whatever the current folder is.
 # ---------------------------------------------------------------------------
-RUN_FILES = ['index.html', 'oddly-logo.webp', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'run_local_server.py']
+RUN_FILES = ['index.html', 'oddly-logo.webp', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'run_local_server.py', 'run_local_server.bat']
 
 RUN_DIR_NAME = 'out'
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -514,14 +514,6 @@ def collect_game_files(source):
 # ---------------------------------------------------------------------------
 # Deployment
 # ---------------------------------------------------------------------------
-RUN_BAT = (
-    '@echo off\r\n'
-    'rem Copyright (c) 2026 Cyril Bouvier (parad0x141)\r\n'
-    'rem SPDX-License-Identifier: MIT\r\n'
-    'cd /d "%~dp0"\r\n'
-    'echo Serving %CD% on http://localhost:8080\r\n'
-    'python run_local_server.py 8080\r\n'
-)
 
 
 def check_run_files(run_dir):
@@ -590,10 +582,6 @@ def build_deployed(entries, out_dir, run_dir, num=None, upload_safe=False):
         manifest['build'] = num
     with open(os.path.join(out_dir, 'manifest.json'), 'w', encoding='utf-8') as fh:
         json.dump(manifest, fh, indent=1)
-
-    # 4. the runner
-    with open(os.path.join(out_dir, 'run.bat'), 'w', encoding='utf-8', newline='') as fh:
-        fh.write(RUN_BAT)
 
     return total
 
@@ -691,10 +679,10 @@ def main():
     print('  run files : %s (copied from %s)' % (', '.join(RUN_FILES), run_dir))
     print('  gamefiles : %d files copied -> %s/%s' % (len(REQUIRED), OUT_DIR, GAMEFILES_DIR))
     print('  manifest  : %s/manifest.json' % OUT_DIR)
-    print('  runner    : %s/run.bat (local play)' % OUT_DIR)
+    print('  runner    : %s/run_local_server.bat (local play)' % OUT_DIR)
     print('total    : %.1f MiB' % (total / 1048576))
     print('READY: drag and drop the CONTENTS of %s onto your HTTP server, '
-          'or run %s/run.bat to play locally.' % (OUT_DIR, OUT_DIR))
+          'or run %s/run_local_server.bat to play locally.' % (OUT_DIR, OUT_DIR))
     return 0
 
 

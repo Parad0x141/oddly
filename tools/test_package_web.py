@@ -95,7 +95,7 @@ class RequiredListTest(unittest.TestCase):
     def test_run_files_cover_the_loader(self):
         self.assertIn('index.html', package_web.RUN_FILES)
         self.assertIn('relive.wasm', package_web.RUN_FILES)
-        self.assertIn('run.bat', ['run.bat'])  # generated, not copied
+        self.assertIn('run_local_server.bat', package_web.RUN_FILES)  # the local runner
 
     def test_every_page_asset_is_a_run_file(self):
         # index.html only references files of its own folder: every one of
@@ -313,11 +313,11 @@ class DeployTest(ChdirTest):
             self.assertEqual(entry['url'], entry['name'])
             self.assertEqual(entry['size'], 1)
 
-        with open(os.path.join(deployed, 'run.bat'), encoding='utf-8') as fh:
+        with open(os.path.join(deployed, 'run_local_server.bat'), 'rb') as fh:
             runner = fh.read()
-        self.assertIn('run_local_server.py', runner)
-        self.assertIn('8080', runner)
-        self.assertIn('Copyright (c) 2026 Cyril Bouvier', runner)
+        with open('run_local_server.bat', 'rb') as fh:
+            self.assertEqual(runner, fh.read(),
+                             'the runner must be the runtime one, copied as is')
 
     def test_run_files_are_copied_not_consumed(self):
         # the run folder is the tracked loader plus the last build: it must
