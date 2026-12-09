@@ -12,6 +12,7 @@ The fixture contains the cases the ISO reader must handle:
   * already lowercase names (s1.lvl)         -> s1.lvl
   * ISO9660 version suffix (;1)              -> stripped
   * a file inside a sub directory (SUB/)     -> found by recursion
+  * sounds.dat (Abe's Exoddus audio)         -> kept, it is a game file
   * a non game file (README.TXT)             -> ignored
 
 Usage:
@@ -31,6 +32,7 @@ FILES = [
     ('/S1.LVL;1', '/s1.lvl', b'B' * 1024),
     ('/D1P2P1.DDV;1', '/D1P2P1.ddv', b'C' * 256),
     ('/SUB/BEGIN.DDV;1', '/SUB/begin.ddv', b'D' * 128),
+    ('/SOUNDS.DAT;1', '/sounds.dat', b'F' * 64),
     ('/README.TXT;1', '/README.TXT', b'E' * 64),
 ]
 

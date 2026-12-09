@@ -1,6 +1,6 @@
 # LOADER_PATCHES
 
-Everything Oddly adds on the browser side: `out/` and `tools/`, 11 files, about 2 900 lines. The engine only sees files in MEMFS and an ordinary `main()` call. For the engine changes see [RELIVE_PATCHES.md](RELIVE_PATCHES.md), for the canvas bug story see [EMSCRIPTEN.md](EMSCRIPTEN.md).
+Everything Oddly adds on the browser side: `out/` and `tools/`, 12 files, about 3 200 lines. The engine only sees files in MEMFS and an ordinary `main()` call. For the engine changes see [RELIVE_PATCHES.md](RELIVE_PATCHES.md), for the canvas bug story see [EMSCRIPTEN.md](EMSCRIPTEN.md).
 
 ## The pieces
 
@@ -10,11 +10,12 @@ Everything Oddly adds on the browser side: `out/` and `tools/`, 11 files, about 
 | 2 | `out/app.js` | Canvas guard (reasserts the size, logs attempts) |
 | 3 | `out/app.js` | Save persistence across reloads |
 | 4 | `out/app.js` | WebGL context pre initialization (kills the filter flicker) |
-| 5 | `out/app.js` | IndexedDB cache for the game files |
+| 5 | `out/app.js` | IndexedDB cache for the game files, one database per game |
 | 6 | `out/iso.js` | ISO9660 + Joliet reader, folder or CD image input |
 | 7 | `out/index.html` + `out/app.js` | Display filters (Native, Smooth, Scanlines, CRT) |
 | 8 | `out/run_local_server.py` | Static server with cache revalidation headers |
 | 9 | `tools/package_web.py` | Deployment tool producing a `www` folder with build numbering |
+| 10 | `out/index.html` + `out/index2.html` | One page per game: Abe's Oddysee, Abe's Exoddus |
 
 ## 1 and 2: defending the canvas size
 
@@ -43,7 +44,9 @@ The loader creates the canvas context first with `preserveDrawingBuffer: true` a
 
 ## 5 and 6: game files in, once
 
-The game files arrive as a folder or as an original CD `.ISO` image. `out/iso.js` is a small ISO9660 + Joliet reader (standard library of the browser only) that extracts the `.LVL` and `.DDV` files by 2048 byte sectors, never loading the image into memory. Whatever the source, the files are staged into MEMFS under lowercase names, and the engine folds every path it opens to lowercase on the way in (patch 8 in [RELIVE_PATCHES.md](RELIVE_PATCHES.md)), because MEMFS is case sensitive while the engine's own tables use uppercase. The download path stores them once in IndexedDB so a second visit starts instantly.
+The game files arrive as a folder or as an original CD `.ISO` image. `out/iso.js` is a small ISO9660 + Joliet reader (standard library of the browser only) that extracts the game files (`.LVL`, `.DDV`, and `sounds.dat` for Abe's Exoddus) by 2048 byte sectors, never loading the image into memory. Whatever the source, the files are staged into MEMFS under lowercase names, and the engine folds every path it opens to lowercase on the way in (patch 8 in [RELIVE_PATCHES.md](RELIVE_PATCHES.md)), because MEMFS is case sensitive while the engine's own tables use uppercase. The download path stores them once in IndexedDB so a second visit starts instantly.
+
+`sounds.dat` travels with the rest because the audio engine opens it (`SsVabTransBody_4FC840`): without it the game boots but every note is muted, `sSoundDatIsNull` turns the sound calls into no ops.
 
 ## 7: display filters
 
@@ -55,12 +58,18 @@ A second canvas on top of the game canvas renders the frame through a small frag
 
 ## 9: the deployment tool
 
-`tools/package_web.py` finds the runtime in `out/` on its own (the tracked loader plus `relive.js` / `relive.wasm` from the engine build), wherever it is run from, then checks the 125 game files (14 levels + 111 cutscenes, case insensitive, an incomplete set is refused), then writes a `www` folder: the runtime (including `run_local_server.bat`, the local runner), `gamefiles/` and `manifest.json`. The run files are copied, `out/` stays whole for the next build, the game files are copied out of their source, which may be a read only mounted image. It stamps a build number (the git commit count, or `--build N`) into the page title and the manifest.
+`tools/package_web.py` finds the runtime in `out/` on its own (the tracked loader plus `relive.js` / `relive.wasm` from the engine build), wherever it is run from, then checks the game files of every game it found (Abe's Oddysee: 125 files, Abe's Exoddus: 151 including `sounds.dat`, case insensitive, an incomplete set is refused), then writes a `www` folder: the runtime (including `run_local_server.bat`, the local runner), one game folder and one manifest per game. The run files are copied, `out/` stays whole for the next build, the game files are copied out of their source, which may be a read only mounted image. It stamps a build number (the git commit count, or `--build N`) into the page titles and the manifests.
 
-The source is an argument (a folder, a mounted CD drive, a `.ISO` image), then a default install of the game (the GOG folder, then whatever GOG wrote in the registry), then a lone `.ISO` in the working folder. An argument always wins when passed. Every install candidate is checked against the required list before being picked, so a folder that only looks like an install falls through to the next one, and the log always prints which source won.
+The sources are arguments (a folder, a mounted CD drive, a `.ISO` image, one per game), then default installs of the games (the GOG folders, then whatever GOG wrote in the registry), then the `.ISO` images in the working folder. Arguments always win when passed. A source is recognized by its marker file (`s1.lvl` or `st.lvl`), every install candidate is checked against the required list before being picked, so a folder that only looks like an install falls through to the next one, and the log always prints which source won for which game.
 
-When no source is found the tool writes `www/gamefiles/readme.txt` instead of failing cold. `www/` is the folder to upload and `gamefiles/` is what the loader fetches from, so the readme sits exactly where the user has to act: it lists all 125 required files, explains that dropping them there lets the loader cache them for the next visit, and states that the user must own the game and is responsible for whatever their own server delivers. The console points at that readme. A `--check` run still writes nothing at all.
+When no source is found for a game the tool writes `www/<game folder>/readme.txt` instead of failing cold. `www/` is the folder to upload and the game folder is what the loader of its page fetches from, so the readme sits exactly where the user has to act: it lists the required files, explains that dropping them there lets the loader cache them for the next visit, and states that the user must own the game and is responsible for whatever their own server delivers. The console points at that readme. A `--check` run still writes nothing at all.
+
+## 10: one page per game
+
+`callMain` runs once per WebAssembly instance, so two games mean two pages: `out/index.html` (Abe's Oddysee) and `out/index2.html` (Abe's Exoddus). The pages are the same design, and each carries a link card to the other one. Before loading `app.js`, the page sets `window.ODDLY_GAME`, and one shared `app.js` is configured from it: the manifest to fetch (`manifest.json` / `manifest-ae.json`), the game folder to fall back to (`gamefiles/` / `gamefiles-ae/`), the expected file counts, and the engine start argument (`AO` / `AE`, which `Source/relive/Exe.cpp` dispatches on).
+
+Two things must never be shared between the pages, both scoped by the game id: the game files cache and the saves live in one IndexedDB database per game (`relive-gamefiles-ao` / `relive-gamefiles-ae`). One shared database would count a filename from the other game as cached, and restoring the saves of one game into the other would feed the engine foreign data.
 
 ---
 
-*Loader changes live in `out/` and `tools/`, and are covered by 43 tool tests and 9 browser tests.*
+*Loader changes live in `out/` and `tools/`, and are covered by 54 tool tests and 9 browser tests.*

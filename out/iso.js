@@ -74,7 +74,7 @@
             var name = isoName(raw, joliet).replace(/;.*$/, '').replace(/\.$/, '');
             if (isDir) {
               await walk(entry, depth + 1);
-            } else if (/\.(lvl|ddv)$/i.test(name)) {
+            } else if (/\.(lvl|ddv)$/i.test(name) || /^sounds\.dat$/i.test(name)) {
               files[name.toLowerCase()] = {
                 lba: entry[2] | (entry[3] << 8) | (entry[4] << 16) | (entry[5] << 24),
                 size: entry[10] | (entry[11] << 8) | (entry[12] << 16) | (entry[13] << 24)

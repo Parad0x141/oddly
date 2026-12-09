@@ -3,6 +3,36 @@
 // Oddly loader: game file staging (folder, .ISO or server cache),
 // UI, canvas guard and display filters.
     // ============================================================
+    //  which game this page runs: index.html is Abe's Oddysee,
+    //  index2.html is Abe's Exoddus (window.ODDLY_GAME, set by the
+    //  page before this script). Everything below is scoped by it:
+    //  the manifest, the local cache database (game files AND saves,
+    //  two games on one origin must never share them), the expected
+    //  file counts, and the engine start argument.
+    // ============================================================
+    var GAME = (window.ODDLY_GAME === 'ae') ? 'ae' : 'ao';
+    var GAME_CFG = {
+      ao: {
+        label: "Abe's Oddysee",
+        manifest: 'manifest.json',
+        base: 'gamefiles/',
+        db: 'relive-gamefiles-ao',
+        levels: 14,
+        cutscenes: 111,
+        startArgs: ['AO']
+      },
+      ae: {
+        label: "Abe's Exoddus",
+        manifest: 'manifest-ae.json',
+        base: 'gamefiles-ae/',
+        db: 'relive-gamefiles-ae',
+        levels: 11,
+        cutscenes: 139,
+        startArgs: ['AE']
+      }
+    };
+    var CFG = GAME_CFG[GAME];
+    // ============================================================
     //  status
     // ============================================================
     var statusEl = document.getElementById('status');
@@ -412,7 +442,7 @@
     //  IndexedDB cache  (the "disk cache": survives reloads, so the
     //  619 MB are downloaded once per browser profile, not per visit)
     // ============================================================
-    var DB_NAME = 'relive-gamefiles';
+    var DB_NAME = CFG.db;
     var STORE = 'files';
     var SAVE_STORE = 'saves';
     var idbConn = null;   // single shared connection, closed before deleting
@@ -587,8 +617,8 @@
 
     function loadManifest() {
       if (manifest) return Promise.resolve(manifest);
-      return fetch('manifest.json', { cache: 'no-store' }).then(function (r) {
-        if (!r.ok) throw new Error('manifest.json -> HTTP ' + r.status);
+      return fetch(CFG.manifest, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error(CFG.manifest + ' -> HTTP ' + r.status);
         return r.json();
       }).then(function (m) { manifest = m; return m; });
     }
@@ -750,7 +780,7 @@
     }
 
     function downloadOne(f) {
-      var base = manifest ? manifest.base : 'gamefiles/';
+      var base = manifest ? manifest.base : CFG.base;
       return fetchWithProgress(base + f.url, function () { /* global bar only */ })
         .then(function (bytes) {
           // cache for next time; failure here is not fatal
@@ -789,7 +819,7 @@
         }
 
         // completeness check: against the manifest when the server has one,
-        // else against the known counts (14 levels + 111 cutscenes)
+        // else against the counts this game is known to ship
         var warn = '';
         if (manifest) {
           var missing = manifest.files.map(function (f) { return f.name; })
@@ -802,11 +832,16 @@
         } else {
           var nLvl = names.filter(function (n) { return /\.lvl$/.test(n); }).length;
           var nDdv = names.filter(function (n) { return /\.ddv$/.test(n); }).length;
-          if (nLvl !== 14 || nDdv !== 111) {
+          if (nLvl !== CFG.levels || nDdv !== CFG.cutscenes) {
             warn = ' WARNING: found ' + nLvl + ' level(s) and ' + nDdv +
-                   ' cutscene(s), expected 14 and 111: this copy may be incomplete.';
+                   ' cutscene(s), expected ' + CFG.levels + ' and ' + CFG.cutscenes +
+                   ': this copy may be incomplete.';
             log('[iso]' + warn);
           }
+        }
+        if (GAME === 'ae' && names.indexOf('sounds.dat') < 0) {
+          warn += ' WARNING: sounds.dat is missing, the game would run silent.';
+          log('[iso] sounds.dat missing');
         }
         setProgress(total, total, 'Done');
         setStatus(names.length + ' file(s) extracted from the ISO.' + warn + ' Starting…', 'busy');
@@ -829,7 +864,9 @@
         loadFromISO(isos[0]);
         return;
       }
-      var files = all.filter(function (f) { return /\.(lvl|ddv)$/i.test(f.name); });
+      var files = all.filter(function (f) {
+        return /\.(lvl|ddv)$/i.test(f.name) || /^sounds\.dat$/i.test(f.name);
+      });
       if (!files.length) {
         setStatus('No .LVL/.DDV/.ISO file selected.', 'err');
         return;
@@ -935,7 +972,7 @@
       setStatus('Game running.', '');
       restoreSaves().then(function () {
         try {
-          Module.callMain(['AO']);
+          Module.callMain(CFG.startArgs);
         } catch (e) {
           setStatus('Startup error: ' + e, 'err');
           log('Startup error: ' + e);

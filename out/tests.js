@@ -39,9 +39,11 @@
   }
 
   var names = Object.keys(entries).sort();
-  assert('finds exactly the 4 game files', names.length === 4,
+  assert('finds exactly the 5 game files', names.length === 5,
          'got ' + names.length + ': ' + names.join(', '));
   assert('README.TXT is ignored', names.indexOf('readme.txt') === -1);
+  assert('sounds.dat is kept, it is a game file', !!entries['sounds.dat'],
+         'missing sounds.dat');
   assert('mixed case name is lowercased', !!entries['abemorph.ddv'],
          'missing abemorph.ddv');
   assert('already lowercase name is kept', !!entries['s1.lvl']);

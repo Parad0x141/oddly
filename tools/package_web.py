@@ -13,27 +13,31 @@ from. The game files come from:
 
   * a path given on the command line: the drive of your mounted CD image,
     a folder with the files, or the .ISO image itself (always wins), or
-  * a default install of the game (GOG), or
-  * a lone .ISO image in the current folder.
+  * a default install of either game (GOG), or
+  * the .ISO images in the current folder.
+
+Both games are supported: Abe's Oddysee and Abe's Exoddus. Each source is
+recognized by its marker file (s1.lvl or st.lvl), and one www folder
+carries both: one game folder and one manifest per page.
 
 With no source at all the tool still writes its www folder, with a
-gamefiles/readme.txt inside instead of the game files: the readme lists
-the 125 files to drop there and the legal note, so a first run without a
+readme.txt inside each game folder instead of the game files: the readme
+lists the files to drop there and the legal note, so a first run without a
 source still tells the user exactly what to do.
 
-When everything is there (runtime complete, and the 125 game files found
-and valid), the tool writes a "www" folder, named like the document
-folders of web servers so there is no way to get it wrong. It holds the
-runtime and the game files the loader needs. Drag and drop the CONTENTS
+When the runtime and the game files of a game are found and valid, the
+tool writes them into the "www" folder, named like the document folders of
+web servers so there is no way to get it wrong. Drag and drop the CONTENTS
 of www onto your HTTP server and it works. run_local_server.bat serves it
 locally instead.
 
-Checks: the 125 canonical files (14 levels + 111 cutscenes) must all be
-found, case insensitive. An incomplete set is refused: the engine
-silently skips missing cutscenes and would break the game order.
+Checks: the canonical files of each game (Abe's Oddysee: 125, Abe's
+Exoddus: 151 including sounds.dat) must all be found, case insensitive. An
+incomplete set is refused: the engine silently skips missing cutscenes and
+would break the game order.
 
 Usage:
-    python tools/package_web.py                 # auto detected source
+    python tools/package_web.py                 # auto detected sources
     python tools/package_web.py "D:"            # mounted CD drive
     python tools/package_web.py "path/to/Abe.iso"   # the image itself
     python tools/package_web.py --check         # pre flight check only
@@ -54,10 +58,13 @@ import subprocess
 import sys
 
 # ---------------------------------------------------------------------------
-# Canonical list of game files the engine needs. 14 levels + 111 cutscenes.
+# Canonical lists of game files the engine needs, one per game. Abe's
+# Oddysee: 14 levels + 111 cutscenes. Abe's Exoddus: 11 levels + 139
+# cutscenes + sounds.dat, which the audio engine opens and without which
+# the game runs silent. Validated file for file against the GOG copies.
 # This is the source of truth; keep it in sync with the project README.
 # ---------------------------------------------------------------------------
-REQUIRED = [
+REQUIRED_AO = [
     'abemorph.ddv',
     'badend.ddv',
     'barrels.ddv',
@@ -185,11 +192,190 @@ REQUIRED = [
     'xaosopen.ddv',
 ]
 
-# Guards against hand editing mistakes in the list above.
-assert len(REQUIRED) == len(set(REQUIRED)), 'duplicate entry in REQUIRED'
-assert len(REQUIRED) == 125, 'REQUIRED must list exactly 125 files'
-assert sum(1 for n in REQUIRED if n.endswith('.lvl')) == 14, 'REQUIRED must list 14 levels'
-assert sum(1 for n in REQUIRED if n.endswith('.ddv')) == 111, 'REQUIRED must list 111 cutscenes'
+REQUIRED_AE = [
+    'aslikexp.ddv',
+    'aslikinf.ddv',
+    'ba.lvl',
+    'ba1114.ddv',
+    'backstry.ddv',
+    'bdending.ddv',
+    'bm.lvl',
+    'br.lvl',
+    'brew.ddv',
+    'brewcamt.ddv',
+    'brp01c01.ddv',
+    'brp01c02.ddv',
+    'brp01c03.ddv',
+    'brp01c04.ddv',
+    'brp01c05.ddv',
+    'brp01c06.ddv',
+    'brp01c1r.ddv',
+    'brp01c2r.ddv',
+    'brp01c3r.ddv',
+    'brp01c4r.ddv',
+    'brp01c5r.ddv',
+    'brp01c6r.ddv',
+    'bw.lvl',
+    'bwp3p4.ddv',
+    'bwp3p4r.ddv',
+    'confrnce.ddv',
+    'cr.lvl',
+    'ddlogo.ddv',
+    'dripexp.ddv',
+    'dripinf.ddv',
+    'escape.ddv',
+    'fd.lvl',
+    'feeco.ddv',
+    'gdending.ddv',
+    'gtilogo.ddv',
+    'infbooth.ddv',
+    'ingrdnt.ddv',
+    'intro.ddv',
+    'logo.ddv',
+    'm1018310.ddv',
+    'm1018517.ddv',
+    'm5171018.ddv',
+    'mi.lvl',
+    'mi122711.ddv',
+    'mi218227.ddv',
+    'mi221222.ddv',
+    'mi221227.ddv',
+    'mi222221.ddv',
+    'mi227218.ddv',
+    'mi227221.ddv',
+    'mi313401.ddv',
+    'mi404430.ddv',
+    'mi410313.ddv',
+    'mi419431.ddv',
+    'mi420432.ddv',
+    'mi422423.ddv',
+    'mi422437.ddv',
+    'mi426427.ddv',
+    'mi430044.ddv',
+    'mi431419.ddv',
+    'mi437422.ddv',
+    'mi711122.ddv',
+    'mip01c03.ddv',
+    'mp1c1c2.ddv',
+    'mp1c2c1.ddv',
+    'ne.lvl',
+    'ne140601.ddv',
+    'ne140604.ddv',
+    'ne310033.ddv',
+    'ne330309.ddv',
+    'ne410404.ddv',
+    'ne440401.ddv',
+    'ne610104.ddv',
+    'ne610602.ddv',
+    'ne620603.ddv',
+    'ne630604.ddv',
+    'ne640401.ddv',
+    'ne640601.ddv',
+    'neblk201.ddv',
+    'nep01c08.ddv',
+    'nep01c09.ddv',
+    'nep01c10.ddv',
+    'nep01c8r.ddv',
+    'nep02c01.ddv',
+    'nep02c02.ddv',
+    'nep1c10r.ddv',
+    'option.ddv',
+    'p1391314.ddv',
+    'phlegexp.ddv',
+    'phleginf.ddv',
+    'prophecy.ddv',
+    'pv.lvl',
+    'pv107071.ddv',
+    'pv114081.ddv',
+    'pv12181r.ddv',
+    'pv131452.ddv',
+    'pv370801.ddv',
+    'pv410801.ddv',
+    'pv430402.ddv',
+    'pv470801.ddv',
+    'pv550801.ddv',
+    'pv712101.ddv',
+    'pv801901.ddv',
+    'pv810301.ddv',
+    'pv810401.ddv',
+    'pv810501.ddv',
+    'pv810901.ddv',
+    'pv811101.ddv',
+    'pv811201.ddv',
+    'pv821301.ddv',
+    'pv910801.ddv',
+    'pvp01c5r.ddv',
+    'reward.ddv',
+    's1102n58.ddv',
+    'sbp01c01.ddv',
+    'sbp01c1r.ddv',
+    'sounds.dat',
+    'ssinfo.ddv',
+    'st.lvl',
+    'sv.lvl',
+    'sv101112.ddv',
+    'sv110703.ddv',
+    'sv140106.ddv',
+    'sv160703.ddv',
+    'sv22073l.ddv',
+    'sv36073r.ddv',
+    'sv420405.ddv',
+    'sv430703.ddv',
+    'sv520504.ddv',
+    'sv550507.ddv',
+    'sv590703.ddv',
+    'sv616618.ddv',
+    'sv619622.ddv',
+    'sv624063.ddv',
+    'sv630609.ddv',
+    'sv690613.ddv',
+    'sv730101.ddv',
+    'sv730202.ddv',
+    'sv730306.ddv',
+    'sv730401.ddv',
+    'sv730502.ddv',
+    'sv730801.ddv',
+    'sv740904.ddv',
+    'sv830703.ddv',
+    'sv940704.ddv',
+    'svp01c05.ddv',
+    'train1.ddv',
+    'train2.ddv',
+    'train3.ddv',
+    'v1a4s01.ddv',
+    'vision.ddv',
+]
+
+# One entry per game: the marker file tells which game a source holds, the
+# loader side names must match the per page config in out/app.js.
+GAMES = {
+    'ao': {
+        'label': "Abe's Oddysee",
+        'files': REQUIRED_AO,
+        'marker': 's1.lvl',
+        'gamefiles': 'gamefiles',
+        'manifest': 'manifest.json',
+        'counts': (14, 111),          # levels, cutscenes
+    },
+    'ae': {
+        'label': "Abe's Exoddus",
+        'files': REQUIRED_AE,
+        'marker': 'st.lvl',
+        'gamefiles': 'gamefiles-ae',
+        'manifest': 'manifest-ae.json',
+        'counts': (11, 139),
+    },
+}
+
+# Guards against hand editing mistakes in the lists above.
+for _gid, _g in GAMES.items():
+    _files = _g['files']
+    assert len(_files) == len(set(_files)), 'duplicate entry in ' + _gid
+    assert all(n == n.lower() for n in _files), 'lowercase only in ' + _gid
+    assert sum(1 for n in _files if n.endswith('.lvl')) == _g['counts'][0], _gid
+    assert sum(1 for n in _files if n.endswith('.ddv')) == _g['counts'][1], _gid
+assert len(REQUIRED_AO) == 125, 'REQUIRED_AO must list exactly 125 files'
+assert len(REQUIRED_AE) == 151, 'REQUIRED_AE must list exactly 151 files'
 
 # ---------------------------------------------------------------------------
 # The run files: everything the page needs except the game files. They live
@@ -197,12 +383,11 @@ assert sum(1 for n in REQUIRED if n.endswith('.ddv')) == 111, 'REQUIRED must lis
 # engine build, the loader is tracked there), so the tool finds them on its
 # own, whatever the current folder is.
 # ---------------------------------------------------------------------------
-RUN_FILES = ['index.html', 'oddly-logo.webp', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'run_local_server.py', 'run_local_server.bat']
+RUN_FILES = ['index.html', 'index2.html', 'oddly-logo.webp', 'iso.js', 'app.js', 'relive.js', 'relive.wasm', 'run_local_server.py', 'run_local_server.bat']
 
 RUN_DIR_NAME = 'out'
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = 'www'
-GAMEFILES_DIR = 'gamefiles'
 ISO_SECTOR = 2048
 
 
@@ -317,7 +502,7 @@ def iso_list_files(iso_path):
                     name = re.sub(r'\.$', '', name)
                     if is_dir:
                         walk(entry, depth + 1)
-                    elif name.lower().endswith(('.lvl', '.ddv')):
+                    elif name.lower().endswith(('.lvl', '.ddv')) or name.lower() == 'sounds.dat':
                         files[name.lower()] = (
                             int.from_bytes(entry[2:6], 'little'),
                             int.from_bytes(entry[10:14], 'little'),
@@ -397,8 +582,11 @@ def install_dirs():
     simply falls through. No disk scanning, no network, nothing slow."""
     candidates = [
         r"C:\GOG Games\Abe's Oddysee",
+        r"C:\GOG Games\Abe's Exoddus",
         os.path.join(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'),
                      'GOG Games', "Abe's Oddysee"),
+        os.path.join(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'),
+                     'GOG Games', "Abe's Exoddus"),
     ]
     candidates += gog_registry_dirs()
     seen = set()
@@ -413,46 +601,106 @@ def install_dirs():
     return out
 
 
-def find_game_source(source_arg):
-    """Resolve where the game files come from. Returns ('iso', path) or
-    ('dir', path). The argument may be a mounted drive, any folder, or a
-    .ISO image, and it wins when given. Without one: a default install of
-    the game (GOG first), then a lone .ISO image in this folder. None when
-    nothing is found, which the caller turns into the guide folder."""
-    if source_arg:
-        if os.path.isdir(source_arg):
-            return ('dir', source_arg)
-        if os.path.isfile(source_arg):
-            return ('iso', source_arg)
-        print('ERROR: no such path: %s' % source_arg, file=sys.stderr)
-        return None
+def classify_files(files):
+    """Which game a name set holds: the list of game ids whose marker file
+    is in there. A folder with both games in it gives both."""
+    return [gid for gid, g in GAMES.items() if g['marker'] in files]
 
-    # a default install of the game: the set this tool is developed and
-    # tested against, so it wins over whatever else is lying around
+
+def source_files(source):
+    """Map lowercase name -> reader info for one source (dir or .ISO)."""
+    if source[0] == 'dir':
+        return collect_from_dir(source[1])
+    return iso_list_files(source[1])
+
+
+def resolve_sources(source_args):
+    """Resolve every game files source. Returns a list of (game id,
+    ('iso', path) or ('dir', path)), one entry per game found.
+
+    The arguments win when given: each may be a mounted drive, any folder,
+    or a .ISO image, and its marker file says which game it is. Without
+    arguments: default installs of the games (GOG), then the .ISO images
+    in this folder. An empty list means nothing was found, which the
+    caller turns into the guide folders."""
+    found = {}
+    taken = set()
+
+    def claim(gid, source, strict=True):
+        if gid in taken:
+            if strict:
+                print('ERROR: two sources for %s: %s and %s'
+                      % (GAMES[gid]['label'], found[gid][1][1], source[1]),
+                      file=sys.stderr)
+            return False
+        found[gid] = (gid, source)
+        taken.add(gid)
+        return True
+
+    if source_args:
+        for arg in source_args:
+            if os.path.isdir(arg):
+                source = ('dir', arg)
+            elif os.path.isfile(arg):
+                source = ('iso', arg)
+            else:
+                print('ERROR: no such path: %s' % arg, file=sys.stderr)
+                return []
+            try:
+                games = classify_files(source_files(source))
+            except (OSError, ValueError) as e:
+                print('ERROR: could not read %s: %s' % (arg, e), file=sys.stderr)
+                return []
+            if not games:
+                print('ERROR: %s holds no known game file set (no %s)'
+                      % (arg, ' or '.join(g['marker'] for g in GAMES.values())),
+                      file=sys.stderr)
+                return []
+            for gid in games:
+                if not claim(gid, source):
+                    return []
+        return list(found.values())
+
+    # default installs of the games: the sets this tool is developed and
+    # tested against, so they win over whatever else is lying around
     for folder in install_dirs():
-        if all(name in collect_from_dir(folder) for name in REQUIRED):
-            return ('dir', folder)
+        try:
+            files = collect_from_dir(folder)
+        except OSError:
+            continue
+        for gid in classify_files(files):
+            if gid not in taken and all(n in files for n in GAMES[gid]['files']):
+                claim(gid, ('dir', folder))
 
-    images = sorted(n for n in os.listdir('.') if n.lower().endswith('.iso'))
-    if len(images) == 1:
-        return ('iso', images[0])
-    if len(images) > 1:
-        print('ERROR: several ISO images here (%s): pass the one to use'
-              % ', '.join(images), file=sys.stderr)
-        return None
+    # then the .ISO images in this folder, one per game they hold
+    for name in sorted(n for n in os.listdir('.') if n.lower().endswith('.iso')):
+        try:
+            games = classify_files(iso_list_files(name))
+        except (OSError, ValueError) as e:
+            print('note: skipping %s (%s)' % (name, e))
+            continue
+        for gid in games:
+            claim(gid, ('iso', name), strict=False)   # an install wins
 
-    return None
+    return list(found.values())
 
 
 # ---------------------------------------------------------------------------
-# The guide folder, written when no source was found
+# The guide folder, written when no source was found for a game
 # ---------------------------------------------------------------------------
-# The loader fetches its game files from "gamefiles/", so that is also the
-# name of the folder this tool creates to tell the user what to put there.
-GAMEFILES_GUIDE = """ODDLY: YOUR GAME FILES
+# The loader fetches its game files from the game folder of the page, so
+# that is also the name of the folder this tool creates to tell the user
+# what to put there.
+def gamefiles_guide(g):
+    """The readme text for one game: what the folder is for, the legal
+    note, and the exact list of files to drop in it."""
+    levels, cutscenes = g['counts']
+    extra = ' and sounds.dat' if 'sounds.dat' in g['files'] else ''
+    return """ODDLY: YOUR GAME FILES ({label})
 ======================
 
-This folder is empty because no source of game files was found.
+This folder is empty because no source of game files was found for
+{label}.
 
 WHAT THIS IS FOR
 ----------------
@@ -465,50 +713,44 @@ YOU MUST OWN THE GAME
 ---------------------
 This project ships no game data at all, and none is downloaded for you.
 You are responsible for what you place in this folder: you must own your
-own copy of Abe's Oddysee. The files you put here and any server you run
+own copy of {label}. The files you put here and any server you run
 with them are for your own use only. Redistributing them, or letting
 anyone else download them from your server, is your own responsibility.
 
-FILES REQUIRED (125: 14 levels and 111 cutscenes)
+FILES REQUIRED ({total}: {levels} levels and {cutscenes} cutscenes{extra})
 --------------------------------------------------
-"""
+""".format(label=g['label'], total=len(g['files']), levels=levels,
+           cutscenes=cutscenes, extra=extra)
 
 
-def write_gamefiles_guide(out_dir):
-    """Create the empty gamefiles folder with the readme that tells the user
+def write_gamefiles_guide(out_dir, gid):
+    """Create the empty game folder with the readme that tells the user
     what to drop in it. Returns the readme path, or None when the folder
     already holds game files, which must never be touched."""
-    path = os.path.join(out_dir, GAMEFILES_DIR)
+    path = os.path.join(out_dir, GAMES[gid]['gamefiles'])
     if os.path.isdir(path) and os.listdir(path):
         return None
     os.makedirs(path, exist_ok=True)
     guide = os.path.join(path, 'readme.txt')
     with open(guide, 'w', encoding='utf-8', newline='\n') as fh:
-        fh.write(GAMEFILES_GUIDE)
-        for name in REQUIRED:
+        fh.write(gamefiles_guide(GAMES[gid]))
+        for name in GAMES[gid]['files']:
             fh.write('  %s\n' % name)
     return guide
 
 
 def collect_from_dir(path):
-    """Map lowercase name -> source path for every .lvl/.ddv (top level)."""
+    """Map lowercase name -> source path for every game file (top level):
+    .lvl levels, .ddv cutscenes, and sounds.dat for Abe's Exoddus."""
     found = {}
     for entry in os.listdir(path):
         full = os.path.join(path, entry)
-        if os.path.isfile(full) and os.path.splitext(entry)[1].lower() in ('.lvl', '.ddv'):
-            found[entry.lower()] = full
+        if not os.path.isfile(full):
+            continue
+        low = entry.lower()
+        if os.path.splitext(low)[1] in ('.lvl', '.ddv') or low == 'sounds.dat':
+            found[low] = full
     return found
-
-
-def collect_game_files(source):
-    """Map lowercase name -> reader info for the complete game file set."""
-    if source[0] == 'dir':
-        return {'dir': collect_from_dir(source[1])}, []
-    try:
-        return {'iso': iso_list_files(source[1])}, []
-    except (OSError, ValueError) as e:
-        print('ERROR: could not read %s: %s' % (source[1], e), file=sys.stderr)
-        return None, []
 
 
 # ---------------------------------------------------------------------------
@@ -521,79 +763,89 @@ def check_run_files(run_dir):
     return missing
 
 
-def build_deployed(entries, out_dir, run_dir, num=None, upload_safe=False):
+def build_deployed(game_sources, out_dir, run_dir, num=None, upload_safe=False):
     """Create the www deployment folder.
 
     The run files are copied out of run_dir, which stays whole: it is the
     tracked loader folder plus the last engine build, and the next build
     starts from it. The game files are copied out of their source, which may
-    be a read only mounted image. With upload_safe the server names get a
-    .bin suffix so picky hosts that refuse .lvl or .ddv still accept them:
-    the manifest keeps both names, the loader fetches the url and stores the
-    name in memory."""
+    be a read only mounted image: one game folder and one manifest per game,
+    named for the page that reads them. A game without a source keeps its
+    folder empty, the caller drops the guide readme in it. With upload_safe
+    the server names get a .bin suffix so picky hosts that refuse .lvl or
+    .ddv still accept them: the manifest keeps both names, the loader fetches
+    the url and stores the name in memory."""
     _remove_path(out_dir)             # old dir or junction, never its target
-    os.makedirs(os.path.join(out_dir, GAMEFILES_DIR))
+    os.makedirs(out_dir)
 
     # 1. the run files are copied in
     for name in RUN_FILES:
         src = os.path.join(run_dir, name)
         dst = os.path.join(out_dir, name)
-        if name == 'index.html' and num:
+        if name.startswith('index') and name.endswith('.html') and num:
             # stamp the build number into the page title
             with open(src, encoding='utf-8') as fh:
                 page = fh.read()
-            page = re.sub(r'<title>Oddly[^<]*</title>',
-                          '<title>Oddly [build%s]</title>' % num, page, count=1)
+            page = re.sub(r'<title>Oddly([^<]*)</title>',
+                          lambda m: '<title>Oddly%s [build%s]</title>' % (m.group(1), num),
+                          page, count=1)
             with open(dst, 'w', encoding='utf-8', newline='\n') as fh:
                 fh.write(page)
         else:
             shutil.copy2(src, dst)
 
-    # 2. the game files, copied under their lowercase names
-    manifest_files = []
+    # 2. per game: the files under their lowercase names, then the manifest
     total = 0
-    for name in REQUIRED:
-        # the manifest separates the server name (url) from the name the
-        # engine expects in memory: with upload_safe the files travel as
-        # .bin, so hosts that refuse .lvl or .ddv still accept them
-        server_name = name + '.bin' if upload_safe else name
-        dst = os.path.join(out_dir, GAMEFILES_DIR, server_name)  # lowercase = memfs name
-        if 'dir' in entries:
-            shutil.copy2(entries['dir'][name], dst)
-        else:
-            lba, size = entries['iso'][name]
-            with open(entries['iso_path'], 'rb') as fp:
-                fp.seek(lba * ISO_SECTOR)
-                data = fp.read(size)
-            with open(dst, 'wb') as fp:
-                fp.write(data)
-        size = os.path.getsize(dst)
-        total += size
-        manifest_files.append({'url': server_name, 'name': name, 'size': size})
+    for gid, g in GAMES.items():
+        gdir = os.path.join(out_dir, g['gamefiles'])
+        os.makedirs(gdir, exist_ok=True)
+        source = game_sources.get(gid)
+        if source is None:
+            continue                  # empty folder, filled by the caller
+        files = source_files(source)
+        manifest_files = []
+        for name in g['files']:
+            # the manifest separates the server name (url) from the name the
+            # engine expects in memory: with upload_safe the files travel as
+            # .bin, so hosts that refuse .lvl or .ddv still accept them
+            server_name = name + '.bin' if upload_safe else name
+            dst = os.path.join(gdir, server_name)   # lowercase = memfs name
+            if source[0] == 'dir':
+                shutil.copy2(files[name], dst)
+            else:
+                lba, size = files[name]
+                with open(source[1], 'rb') as fp:
+                    fp.seek(lba * ISO_SECTOR)
+                    data = fp.read(size)
+                with open(dst, 'wb') as fp:
+                    fp.write(data)
+            size = os.path.getsize(dst)
+            total += size
+            manifest_files.append({'url': server_name, 'name': name, 'size': size})
 
-    # 3. the manifest the loader reads
-    manifest = {
-        'base': GAMEFILES_DIR + '/',
-        'count': len(manifest_files),
-        'totalSize': total,
-        'files': manifest_files,
-    }
-    if num:
-        manifest['build'] = num
-    with open(os.path.join(out_dir, 'manifest.json'), 'w', encoding='utf-8') as fh:
-        json.dump(manifest, fh, indent=1)
+        # 3. the manifest the loader of this page reads
+        manifest = {
+            'base': g['gamefiles'] + '/',
+            'count': len(manifest_files),
+            'totalSize': sum(f['size'] for f in manifest_files),
+            'files': manifest_files,
+        }
+        if num:
+            manifest['build'] = num
+        with open(os.path.join(out_dir, g['manifest']), 'w', encoding='utf-8') as fh:
+            json.dump(manifest, fh, indent=1)
 
     return total
 
 
 def main():
     ap = argparse.ArgumentParser(description='Build a self contained www deployment folder.')
-    ap.add_argument('source', nargs='?',
+    ap.add_argument('source', nargs='*',
                     help='where the game files are: a mounted CD drive, a folder, '
-                         'or a .ISO image, which always wins when passed '
-                         '(otherwise a default GOG install, then a lone .ISO '
-                         'in this folder; with nothing found, the gamefiles '
-                         'guide folder is created)')
+                         'or a .ISO image, one per game, always winning when '
+                         'passed (otherwise default GOG installs, then the .ISO '
+                         'images in this folder; each game without a source gets '
+                         'its gamefiles guide folder)')
     ap.add_argument('--check', action='store_true',
                     help='pre flight check only, write nothing')
     ap.add_argument('--build', help='build number to stamp into www (default: the '
@@ -612,50 +864,48 @@ def main():
 
     run_dir = find_run_dir()
 
-    source = find_game_source(args.source)
-    if not source:
+    sources = resolve_sources(args.source)
+    if not sources:
         if args.check:
             print('ERROR: no game files source: pass the folder, the mounted '
                   'CD drive or the .ISO image to use.', file=sys.stderr)
             return 1
         # leave something to read instead of an empty error: the guide
-        # lands in the www folder this tool would have written, so the
-        # readme sits in the very folder to upload, and the game files go
-        # in its gamefiles/ subfolder
-        guide = write_gamefiles_guide(OUT_DIR)
-        if guide:
-            print('no game files source found.')
-            print('created %s' % guide)
-            print('put your own game files in it, then read the readme: it '
-                  'lists every file the loader expects.')
-        else:
-            print('ERROR: no game files source, and %s already holds files.'
-                  % os.path.join(OUT_DIR, GAMEFILES_DIR), file=sys.stderr)
-            print('pass the folder, the mounted CD drive or the .ISO image '
-                  'to use.', file=sys.stderr)
+        # folders land in the www folder this tool would have written, so
+        # the readme sits in the very folder to upload, and the game files
+        # go in the subfolder of their page
+        for gid, g in GAMES.items():
+            guide = write_gamefiles_guide(OUT_DIR, gid)
+            if guide:
+                print('no game files source found for %s.' % g['label'])
+                print('created %s' % guide)
+        print('put your own game files in them, then read the readmes: they '
+              'list every file the loader expects.')
         return 1
 
-    print('game files source: %s (%s)' % (source[0], source[1]))
-    entries, _ = collect_game_files(source)
-    if entries is None:
-        return 1
-    if source[0] == 'iso':
-        entries['iso_path'] = source[1]
-
-    available = entries['dir'] if 'dir' in entries else entries['iso']
-    missing = [n for n in REQUIRED if n not in available]
-    print('required : %d files (%d levels, %d cutscenes)'
-          % (len(REQUIRED),
-             sum(1 for n in REQUIRED if n.endswith('.lvl')),
-             sum(1 for n in REQUIRED if n.endswith('.ddv'))))
-    print('found    : %d' % sum(1 for n in REQUIRED if n in available))
-    if missing:
-        print('\nMISSING %d file(s):' % len(missing), file=sys.stderr)
-        for name in missing:
-            print('  - %s' % name, file=sys.stderr)
-        print('\nIncomplete set: the engine would silently skip missing cutscenes '
-              'and break the intended order of levels/FMVs.', file=sys.stderr)
-        return 1
+    game_sources = {}
+    for gid, source in sources:
+        g = GAMES[gid]
+        print('game files source: %s (%s) %s' % (g['label'], source[0], source[1]))
+        try:
+            available = source_files(source)
+        except (OSError, ValueError) as e:
+            print('ERROR: could not read %s: %s' % (source[1], e), file=sys.stderr)
+            return 1
+        missing = [n for n in g['files'] if n not in available]
+        print('required : %d files (%d levels, %d cutscenes%s)'
+              % (len(g['files']), g['counts'][0], g['counts'][1],
+                 ', sounds.dat' if 'sounds.dat' in g['files'] else ''))
+        print('found    : %d' % sum(1 for n in g['files'] if n in available))
+        if missing:
+            print('\nMISSING %d file(s) for %s:' % (len(missing), g['label']),
+                  file=sys.stderr)
+            for name in missing:
+                print('  - %s' % name, file=sys.stderr)
+            print('\nIncomplete set: the engine would silently skip missing cutscenes '
+                  'and break the intended order of levels/FMVs.', file=sys.stderr)
+            return 1
+        game_sources[gid] = source
 
     run_missing = check_run_files(run_dir)
     if run_missing:
@@ -670,15 +920,21 @@ def main():
         print('OK: complete set, ready to deploy.')
         return 0
 
-    total = build_deployed(entries, OUT_DIR, run_dir, num, args.upload_safe)
+    total = build_deployed(game_sources, OUT_DIR, run_dir, num, args.upload_safe)
     print('created  : %s/' % OUT_DIR)
     if num:
-        print('  build     : build%s (stamped in the page title and manifest)' % num)
+        print('  build     : build%s (stamped in the page titles and manifests)' % num)
     if args.upload_safe:
         print('  naming    : game files are *.lvl.bin / *.ddv.bin on the server')
     print('  run files : %s (copied from %s)' % (', '.join(RUN_FILES), run_dir))
-    print('  gamefiles : %d files copied -> %s/%s' % (len(REQUIRED), OUT_DIR, GAMEFILES_DIR))
-    print('  manifest  : %s/manifest.json' % OUT_DIR)
+    for gid, g in GAMES.items():
+        if gid in game_sources:
+            print('  gamefiles : %d files -> %s/%s + %s'
+                  % (len(g['files']), OUT_DIR, g['gamefiles'], g['manifest']))
+        else:
+            guide = write_gamefiles_guide(OUT_DIR, gid)
+            print('  guide     : %s (no source for %s)'
+                  % (guide or 'skipped, the folder already holds files', g['label']))
     print('  runner    : %s/run_local_server.bat (local play)' % OUT_DIR)
     print('total    : %.1f MiB' % (total / 1048576))
     print('READY: drag and drop the CONTENTS of %s onto your HTTP server, '

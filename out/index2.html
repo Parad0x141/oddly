@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Cyril Bouvier (parad0x141) -->
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oddly</title>
+<style>
+  /* ============================================================
+     Theme: original CSS art (no game assets): dark industrial glass
+     with amber glows. Functional rules for #stage/canvas are critical
+     (see comments): do not remove their sizing/visibility semantics.
+     ============================================================ */
+  :root {
+    color-scheme: dark;
+    --bg0: #0a0b10;
+    --bg1: #141824;
+    --glass: rgba(255, 255, 255, .055);
+    --glass-hi: rgba(255, 255, 255, .09);
+    --stroke: rgba(255, 255, 255, .10);
+    --text: #e9eaf2;
+    --muted: #9698ad;
+    --amber: #e8a33d;
+    --amber-soft: rgba(232, 163, 61, .35);
+    --teal: #4fc7a7;
+    --green: #3fae7a;
+    --red: #ff6b6b;
+  }
+
+  body {
+    margin: 0; padding: 22px 20px 40px;
+    min-height: 100vh;
+    background:
+      radial-gradient(1100px 520px at 50% -8%, rgba(232, 163, 61, .13), transparent 62%),
+      radial-gradient(900px 600px at 88% 112%, rgba(79, 199, 167, .10), transparent 60%),
+      linear-gradient(180deg, var(--bg1), var(--bg0) 55%);
+    background-attachment: fixed;
+    color: var(--text);
+    font: 15px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 16px;
+  }
+  /* film grain + vignette, pure CSS */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+    opacity: .05; mix-blend-mode: overlay;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, .55));
+  }
+  body > * { position: relative; z-index: 1; }
+
+  /* ---- hero: the logo banner, then the big links under it ---- */
+  .hero {
+    width: 100%; max-width: 720px;
+    display: flex; flex-direction: column; gap: 13px;
+  }
+  /* no frame at all: the art keeps its own alpha edges and melts
+     straight into the page background */
+  .banner { margin: 0; position: relative; line-height: 0; }
+  .banner-title { margin: 0; line-height: 0; }
+  .banner img {
+    width: 100%; display: block;
+    filter: drop-shadow(0 24px 55px rgba(0, 0, 0, .5));
+  }
+  .menu-fab { position: absolute; top: 12px; right: 12px; }
+
+  .links { display: flex; gap: 12px; }
+  .linkcard {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px;
+    padding: 16px 19px; text-decoration: none;
+    background: var(--glass); border: 1px solid var(--stroke); border-radius: 14px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: transform .12s ease, background .15s ease, border-color .15s ease,
+                box-shadow .15s ease;
+  }
+  .linkcard:hover {
+    background: var(--glass-hi); transform: translateY(-1px);
+    border-color: rgba(232, 163, 61, .45);
+    box-shadow: 0 6px 22px rgba(232, 163, 61, .14);
+  }
+  .linkcard .llogo { width: 40px; height: 40px; flex: none; }
+  .linkcard b {
+    display: block; color: var(--text); font-size: 16px; font-weight: 700;
+    letter-spacing: .2px;
+  }
+  .linkcard small { color: var(--muted); font-size: 12.5px; }
+
+  /* ---- buttons (toolbar / rows / drawer share the look) ---- */
+  .toolbar, .row, .drawer-tools {
+    display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center;
+  }
+  .toolbar button, .row button, .drawer button {
+    background: var(--glass); color: var(--text);
+    border: 1px solid var(--stroke); border-radius: 11px;
+    padding: 9px 17px; font: 600 13.5px/1 "Segoe UI", system-ui, sans-serif;
+    letter-spacing: .15px; cursor: pointer;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: transform .12s ease, background .15s ease, border-color .15s ease,
+                box-shadow .15s ease;
+  }
+  .toolbar button:hover:not(:disabled), .row button:hover:not(:disabled),
+  .drawer button:hover:not(:disabled) {
+    background: var(--glass-hi); transform: translateY(-1px);
+    border-color: rgba(232, 163, 61, .45);
+    box-shadow: 0 6px 22px rgba(232, 163, 61, .14);
+  }
+  .toolbar button:active:not(:disabled), .row button:active:not(:disabled),
+  .drawer button:active:not(:disabled) { transform: translateY(0); }
+  .toolbar button:disabled, .row button:disabled, .drawer button:disabled {
+    opacity: .45; cursor: default; transform: none; box-shadow: none;
+  }
+  .toolbar button.on, .drawer button.on {
+    background: rgba(232, 163, 61, .18); border-color: var(--amber-soft);
+    box-shadow: 0 0 18px rgba(232, 163, 61, .18);
+  }
+  .row button.play {
+    background: linear-gradient(180deg, rgba(63, 174, 122, .30), rgba(63, 174, 122, .16));
+    border-color: rgba(63, 174, 122, .5);
+  }
+  .row button.play:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgba(63, 174, 122, .42), rgba(63, 174, 122, .22));
+    border-color: rgba(96, 214, 156, .7);
+    box-shadow: 0 6px 26px rgba(63, 174, 122, .22);
+  }
+  .sep {
+    color: var(--muted); font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    opacity: .7;
+  }
+
+  /* ---- progress ---- */
+  #progressWrap { width: 100%; display: none; flex-direction: column; gap: 7px; }
+  #progressBar {
+    width: 100%; height: 12px; background: rgba(0, 0, 0, .45);
+    border: 1px solid var(--stroke); border-radius: 999px; overflow: hidden;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, .5);
+  }
+  #progressFill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--amber-soft), var(--amber) 60%, #ffd9a0);
+    background-size: 200% 100%;
+    border-radius: 999px; transition: width .15s linear;
+    box-shadow: 0 0 14px rgba(232, 163, 61, .5);
+    animation: shimmer 2.2s linear infinite;
+  }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  #progressText { font-size: 12px; color: var(--muted); text-align: center; }
+
+  #status {
+    font-size: 13.5px; font-weight: 600; color: var(--teal);
+    min-height: 1.2em; text-align: center;
+  }
+  #status.err { color: var(--red); }
+  #status.busy { color: var(--amber); }
+
+  /* ============================================================
+     The canvas MUST be visible before the game starts: SDL3 sizes its
+     render buffer from the CSS box, and a display:none canvas reports 0x0
+     which produces a black screen for the whole session.
+     ============================================================ */
+  #stage {
+    display: flex; align-items: center; justify-content: center;
+    max-width: 100%;
+    padding: 14px; border-radius: 18px;
+    background: linear-gradient(160deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, .015));
+    border: 1px solid rgba(232, 163, 61, .22);
+    box-shadow: 0 30px 90px rgba(0, 0, 0, .55), 0 0 80px rgba(232, 163, 61, .10),
+                inset 0 1px 0 rgba(255, 255, 255, .08);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  #stage:fullscreen {
+    width: 100vw; height: 100vh; padding: 0; border-radius: 0; border: none;
+    box-shadow: none; background: #000;
+  }
+  canvas {
+    background: #000;
+    image-rendering: pixelated;
+    /* MUST be !important: SDL3's Emscripten backend writes inline style
+       width/height on the canvas (e.g. "1px" in Emscripten_DestroyWindow,
+       hit when SDL_CreateRenderer recreates the window to add the GL flag).
+       An inline style beats a normal stylesheet rule and shrinks the canvas
+       to a dot, but only on HiDPI (devicePixelRatio != 1), which is why it
+       can "suddenly" break. A stylesheet !important beats inline styles. */
+    width: 640px !important; height: 480px !important;
+    /* outline instead of border: a border would grow the canvas CSS box by
+       2px, and SDL3's CSS probe adopts that box as the window size. */
+    outline: 1px solid rgba(232, 163, 61, .38);
+    border-radius: 6px;
+    display: block;
+    transform-origin: center center;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .5);
+  }
+  #stage:fullscreen canvas { outline: none; border-radius: 0; box-shadow: none; }
+
+  /* #screenWrap hugs #canvas; the fullscreen transform scales the wrapper so
+     the filtered output canvas scales together with the game canvas. */
+  #screenWrap { position: relative; display: block; }
+  #screen {
+    position: absolute; left: 0; top: 0;
+    width: 100%; height: 100%; display: block;
+    border-radius: 6px;
+  }
+  #screen[hidden] { display: none; }
+  #stage:fullscreen #screen { border-radius: 0; }
+
+  /* ---- controls: keycaps reference under the game ---- */
+  .controls {
+    width: 100%; max-width: 720px;
+    background: linear-gradient(165deg, var(--glass), rgba(255, 255, 255, .025));
+    border: 1px solid var(--stroke); border-radius: 16px;
+    padding: 13px 18px 15px;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .06);
+  }
+  .controls summary {
+    cursor: pointer; list-style: none;
+    font-size: 13px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase;
+    color: var(--muted); display: flex; align-items: center; gap: 10px;
+  }
+  .controls summary::-webkit-details-marker { display: none; }
+  .controls summary::after {
+    content: "▾"; margin-left: auto; color: var(--amber); font-size: 12px;
+    transition: transform .18s ease;
+  }
+  .controls[open] summary::after { transform: rotate(180deg); }
+  .kgrid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 9px 26px; margin-top: 13px;
+  }
+  .krow { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .krow .act { color: var(--text); }
+  .key {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 27px; height: 26px; padding: 0 7px;
+    background: linear-gradient(180deg, #2b3145, #1b2030);
+    border: 1px solid rgba(255, 255, 255, .14); border-bottom-width: 3px;
+    border-radius: 6px; font: 600 12px/1 "Segoe UI", system-ui, sans-serif;
+    color: var(--text); box-shadow: 0 2px 5px rgba(0, 0, 0, .35);
+    white-space: nowrap;
+  }
+  .key.wide { min-width: 52px; }
+  .kspeak {
+    grid-column: 1 / -1; font-size: 12px; color: var(--muted);
+    display: flex; flex-wrap: wrap; gap: 4px 14px;
+  }
+  .kspeak b { color: var(--text); font-weight: 600; }
+
+  .credits {
+    font-size: 12px; color: var(--muted); opacity: .8; text-align: center;
+  }
+  .credits a { color: var(--teal); text-decoration: none; }
+  .credits a:hover { text-decoration: underline; }
+
+  /* ============================================================
+     Side drawer: the page panel. Game file actions and page tools
+     live here, never around the game frame.
+     ============================================================ */
+  #drawerScrim {
+    position: fixed; inset: 0; z-index: 30;
+    background: rgba(6, 7, 11, .55);
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  }
+  #drawerScrim[hidden] { display: none; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 31;
+    width: min(390px, 92vw); padding: 20px;
+    overflow-y: auto;
+    display: flex; flex-direction: column; gap: 14px;
+    background: linear-gradient(170deg, #171b29, #10131f);
+    border-left: 1px solid var(--stroke);
+    box-shadow: -30px 0 80px rgba(0, 0, 0, .55);
+    transform: translateX(102%); visibility: hidden;
+    transition: transform .28s ease, visibility .28s;
+  }
+  .drawer.open { transform: none; visibility: visible; }
+  .drawer-head { display: flex; align-items: center; gap: 12px; }
+  .drawer-head .logo {
+    flex: 1; min-width: 0; display: block;
+  }
+  .drawer-head .close {
+    padding: 8px 12px; font-size: 15px; line-height: 1;
+  }
+  .hint {
+    margin: 0; color: var(--muted); font-size: 12.5px;
+  }
+  .hint code {
+    background: rgba(255, 255, 255, .07); border: 1px solid var(--stroke);
+    border-radius: 5px; padding: 1px 5px; font-size: 11.5px;
+  }
+  .drawer .row {
+    flex-direction: column; align-items: stretch; flex-wrap: nowrap;
+  }
+  .drawer-tools {
+    margin-top: auto; padding-top: 14px;
+    border-top: 1px solid var(--stroke);
+    flex-direction: column; align-items: stretch; flex-wrap: nowrap;
+  }
+
+</style>
+</head>
+<body>
+  <header class="hero">
+    <div class="banner">
+      <h1 class="banner-title"><img src="./oddly-logo.webp" alt="Oddly"></h1>
+      <button id="btnMenu" type="button" class="menu-fab">☰ Menu</button>
+    </div>
+    <nav class="links">
+      <a class="linkcard" href="https://playported.com/ports/3112-oddworld-abes-oddysee/" target="_blank" rel="noopener">
+        <svg class="llogo" viewBox="4 4 40 40" aria-hidden="true">
+          <path d="M12 5h24a4 4 0 0 1 4 4v29l-4 5H12l-4-5V9a4 4 0 0 1 4-4z" fill="#121417" stroke="#f4f5f2" stroke-width="1.5" stroke-linejoin="round"/>
+          <rect x="12" y="9" width="24" height="21" rx="3" fill="#d0275a"/>
+          <path d="M20.5 13.5v12l10-6z" fill="#fff"/>
+          <path d="M15 35.5h18" stroke="#f4f5f2" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <span><b>Support Oddly on PlayPorted !</b></span>
+      </a>
+      <a class="linkcard" href="./index.html">
+        <svg class="llogo" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" fill="#d0275a"/>
+          <path d="M10 8l6 4-6 4z" fill="#121417"/>
+        </svg>
+        <span><b>Play Abe's Oddysee !</b></span>
+      </a>
+      <a class="linkcard" href="https://github.com/Parad0x141/oddly" target="_blank" rel="noopener">
+        <svg class="llogo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#e9eaf2" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+        <span><b>Download Oddly latest release or source code on GitHub !</b></span>
+      </a>
+    </nav>
+  </header>
+
+  <!-- the only row above the screen: display filter and fullscreen -->
+  <div class="toolbar">
+    <button id="btnFilter" type="button">🎨 Filter: Native</button>
+    <button id="btnFullscreen" type="button">⛶ Fullscreen</button>
+  </div>
+
+  <div id="stage">
+    <div id="screenWrap">
+      <canvas id="canvas" width="640" height="480"></canvas>
+      <!-- filter output canvas (WebGL post-process), hidden in native mode.
+           It overlays #canvas but never replaces it: SDL must keep rendering
+           into #canvas with its CSS box intact (see canvas sizing comments). -->
+      <canvas id="screen" width="640" height="480" hidden></canvas>
+    </div>
+  </div>
+
+  <details class="controls" open>
+    <summary>Controls (PC keyboard)</summary>
+    <div class="kgrid">
+      <div class="krow"><span class="key">←</span><span class="key">→</span><span class="act">Walk (roll when crouched)</span></div>
+      <div class="krow"><span class="key">↑</span><span class="act">Stand, hoist, mount, enter door</span></div>
+      <div class="krow"><span class="key">↓</span><span class="act">Crouch, dismount</span></div>
+      <div class="krow"><span class="key wide">Shift</span><span class="act">Run</span></div>
+      <div class="krow"><span class="key wide">Alt</span><span class="act">Sneak</span></div>
+      <div class="krow"><span class="key wide">Space</span><span class="act">Jump</span></div>
+      <div class="krow"><span class="key wide">Ctrl</span><span class="act">Action</span></div>
+      <div class="krow"><span class="key">Z</span><span class="act">Throw</span></div>
+      <div class="krow"><span class="key">X</span><span class="act">Crouch</span></div>
+      <div class="krow"><span class="key">0</span><span class="act">Chant</span></div>
+      <div class="krow"><span class="key">1</span><span class="key">…</span><span class="key">8</span><span class="act">Gamespeak</span></div>
+      <div class="krow"><span class="key wide">Esc</span><span class="act">Pause menu</span></div>
+      <div class="kspeak">
+        <span><b>1</b> Hello</span>
+        <span><b>2</b> Follow me</span>
+        <span><b>3</b> Wait</span>
+        <span><b>4</b> Angry</span>
+        <span><b>5</b> Laugh</span>
+        <span><b>6</b> Whistle 1</span>
+        <span><b>7</b> Fart</span>
+        <span><b>8</b> Whistle 2</span>
+      </div>
+    </div>
+  </details>
+
+  <footer class="credits">
+    <div>Oddly © 2026 Cyril Bouvier (parad0x141)
+      · <a href="https://github.com/Parad0x141/oddly">Parad0x141/oddly</a></div>
+    <div>Game engine <a href="https://aliveteam.github.io/">R.E.L.I.V.E.</a>
+      © <a href="https://github.com/AliveTeam">Alive Team</a>
+      · <a href="https://github.com/AliveTeam/alive_reversing">project on GitHub</a></div>
+  </footer>
+
+  <div id="drawerScrim" hidden></div>
+  <aside id="drawer" class="drawer" aria-label="Game files and page tools">
+    <div class="drawer-head">
+      <img class="logo" src="./oddly-logo.webp" alt="Oddly">
+      <button id="btnDrawerClose" type="button" class="close" aria-label="Close">✕</button>
+    </div>
+
+    <p class="hint">
+      No game files are provided by this site. Use your own copy of the original
+      PC release: <code>.LVL</code>/<code>.DDV</code> files, or a CD
+      <code>.ISO</code> image. If this server hosts them you can download them
+      from it (cached locally, nothing is uploaded to a third party), otherwise
+      select them from your disk. Everything is loaded into memory in your
+      browser.
+    </p>
+
+    <div class="row">
+      <button id="btnFetch" type="button">⬇ Download game files from server</button>
+      <span class="sep">or</span>
+      <button id="btnPick" type="button">📁 Select folder / files / .ISO</button>
+      <button id="btnPlay" type="button" class="play" hidden>▶ Play</button>
+      <input type="file" id="fileInput" accept=".lvl,.ddv,.iso" multiple hidden>
+    </div>
+
+    <div id="progressWrap">
+      <div id="progressBar"><div id="progressFill"></div></div>
+      <div id="progressText"></div>
+    </div>
+
+    <div id="status">Waiting for the game files…</div>
+
+    <div class="drawer-tools">
+      <button id="btnConsole" type="button">🖥 Console</button>
+      <button id="btnClearCache" type="button">🧹 Clear cache</button>
+    </div>
+  </aside>
+
+  <script>window.ODDLY_GAME = 'ae';</script>
+  <script src="./iso.js"></script>
+  <script src="./app.js"></script>
+  <script src="./relive.js"></script>
+</body>
+</html>
