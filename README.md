@@ -4,7 +4,7 @@
 *No installer, no client, no upload. Just Abe in a tab.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square)](LICENSE)
-[![Release: BETAv0.1.3](https://img.shields.io/badge/Release-BETAv0.1.3-e8a33d?style=flat-square)](https://github.com/Parad0x141/oddly/releases)
+[![Release: BETAv0.2.0](https://img.shields.io/badge/Release-BETAv0.2.0-e8a33d?style=flat-square)](https://github.com/Parad0x141/oddly/releases)
 [![Status: beta](https://img.shields.io/badge/Status-beta-orange?style=flat-square)](https://github.com/Parad0x141/oddly)
 [![Tests: python + loader](https://img.shields.io/badge/Tests-python%20%2B%20loader-2ea44f?style=flat-square)](https://github.com/Parad0x141/oddly/tree/master/tools)
 
@@ -24,7 +24,7 @@
 
 **Oddly** is a web port of the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine: the original Oddworld engines (*Abe's Oddysee* and *Abe's Exoddus*), rebuilt from scratch in C++ and compiled to WebAssembly. The full game runs client side: rendering, audio, the video cutscenes, the saves. Everything happens in one tab.
 
-*Status: **beta** (`BETAv0.1.3`)*: *Abe's Oddysee* is fully playable from boot to ending. The save system is functional and currently being tested. Current limits: *Abe's Exoddus* is not supported yet (planned for a future update), and a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
+*Status: **beta** (`BETAv0.2.0`)*: *Abe's Oddysee* is fully playable from boot to ending. The save system is functional and currently being tested. Current limits: *Abe's Exoddus* is not supported yet (planned for a future update), and a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
 
 ## Build it yourself
 
