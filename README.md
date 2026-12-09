@@ -98,6 +98,20 @@ Then upload the CONTENTS of `www` wherever you already have web space: nginx, Ap
 
 **Your files, your server.** This project ships no game data at all. You bring your own copy of the games, and what your server delivers is for your own use: redistributing the game through it would be your responsibility alone. The feature is here for convenience, so that people who already own the games can play them from wherever they want, as long as they know their server's address. It is not a distribution vector, and it must not become one. The author of the loader declines all responsibility in case of misuse.
 
+## FAQ
+
+**Are you distributing any game or game asset?**
+No. Never.
+
+**Are you affiliated with R.E.L.I.V.E. or Oddworld Inhabitants?**
+No, with neither of them. Oddly is a fully independent fan project, built for portability and to keep Abe alive on whatever people already have.
+
+**What does this project need to run?**
+Any potato that can run a modern browser. That is the whole point.
+
+**Are you going to port the recent remaster, New 'n' Tasty?**
+No, there are no plans for that. Oddly is about the original games.
+
 ## Credits
 
 * **[R.E.L.I.V.E.](https://aliveteam.github.io/) engine**: © **Alive Team**. They did the hard part: rewriting the original engines, function by function. This project is a thin coat of web paint on their work.
