@@ -2,7 +2,7 @@
 
 Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing) engine.
 
-**Scope: 9 files, 147 lines added, 23 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
+**Scope: 10 files, 155 lines added, 23 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
 
 ## The patches
 
@@ -17,6 +17,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 7 | `3rdParty/EasyLogging++/EasyLogging/src/easylogging++.h` | +3 / -2 | Operating system detection in the logger |
 | 8 | `Source/AliveLibAE/Io.cpp` | +23 / -0 | Case insensitive file open |
 | 9 | `Source/AliveLibAE/Movie.cpp` | +13 / -0 | FMV audio sync waits yield to the browser |
+| 10 | `Source/AliveLibAE/Sys.cpp` | +8 / -0 | The message pump yields to the browser |
 
 ## 1: GLES2 context before window creation
 
@@ -77,6 +78,16 @@ The AE movie player syncs video to audio: after pushing each decoded audio frame
 The patch adds an `SDL_Delay(1)` in both wait loops (the audio sync loop, and the wall clock frame wait below it) under `#ifdef __EMSCRIPTEN__`. `SDL_Delay` becomes `emscripten_sleep` in this build (ASYNCIFY, the same yield the frame present already relies on), the audio callback runs while the movie player waits, the play position moves, and the sync behaves like the desktop. Game audio was never affected: outside the movies, nothing waits on the play position.
 
 **Upstream:** yes. The busy wait assumes a multithreaded audio backend; any single threaded or callback driven backend breaks it the same way.
+
+## 10: The message pump must yield to the browser
+
+Several engine loops wait on input state: `while (AreMovieSkippingInputsHeld()) SYS_EventsPump_494580()` around movie playback, `while (Input_IsVKPressed_4EDD40(VK_RETURN))` in the text screens and the main menu, and friends. The pattern is always the same: pump messages until the state of a key changes. On the desktop the pump pulls new events from the OS queue directly, so a key being released always ends the wait. In the browser events only arrive when the event loop runs, and a pumping loop never returns to it: the release is never delivered, the state never changes, and the loop spins forever. The page freezes solid, and the audio device repeats the last buffer forever, which is what the bug sounded like.
+
+A crash report made it plain: no JavaScript error, no wasm abort, memory perfectly flat, and the freeze landing right after a key press. A silent infinite loop, in the one family of loops that depends on events arriving.
+
+`Sys_PumpMessages_4EE4F4` is the single place every one of those loops goes through (AO wraps it too), so the patch sits there: one `SDL_Delay(1)` under `#ifdef __EMSCRIPTEN__`, which becomes `emscripten_sleep` in this build. Pumping now actually pumps: the loop yields, the browser delivers the key event, the state changes, the loop exits. Every input wait in both engines is covered at once, including the eight loops nobody had found yet.
+
+**Upstream:** yes. Same class as patch 9: any single threaded backend turns these waits into freezes.
 
 ---
 

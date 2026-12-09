@@ -998,6 +998,15 @@ static void QuitEvent(bool isRecordedEvent, bool isRecording)
 
 EXPORT s8 CC Sys_PumpMessages_4EE4F4()
 {
+#ifdef __EMSCRIPTEN__
+    // The browser runs on one thread: OS events (a key being released,
+    // for example) only arrive when the event loop runs, and several
+    // engine loops are "pump until the input state changes". Without
+    // this yield such a loop spins forever on a state that can never
+    // change, freezing the page with the last audio buffer repeating.
+    // SDL_Delay becomes emscripten_sleep here (ASYNCIFY).
+    SDL_Delay(1);
+#endif
 #if USE_SDL3
     GetGameAutoPlayer().SyncPoint(SyncPoints::PumpEventsStart);
 
