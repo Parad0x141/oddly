@@ -78,4 +78,4 @@ Every new terminal needs the Emscripten environment again (the `source` line abo
 * *Oddworld: Abe's Oddysee* © Oddworld Inhabitants. This project redistributes **no game assets**. You must own a copy.
 * And a warm wink to all the code borrowed, translated, patched and glued from forums, gists and blog posts at 2 a.m. to make this work. You know who you are. ❤️
 
-> **Warning**: This project does not include any copyrighted game files. You must provide your own. Oddly is based on the US PC release of *Abe's Oddysee* (v2.0, © 1997 Oddworld Inhabitants), which is the only build it has been developed and tested with. Other versions of the game may work, but this has never been tested.
+> **Warning**: This project does not include any copyrighted game files. You must provide your own. Oddly targets the US PC release of *Abe's Oddysee* (v2.0, © 1997 Oddworld Inhabitants), and both digital store copies of it work: GOG and Steam ship the same 125 game files, 14 levels and 111 cutscenes. Any other release of the game has never been tested.
