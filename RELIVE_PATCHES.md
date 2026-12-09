@@ -2,7 +2,7 @@
 
 Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing) engine.
 
-**Scope: 8 files, 134 lines added, 23 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
+**Scope: 9 files, 147 lines added, 23 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
 
 ## The patches
 
@@ -16,6 +16,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 6 | `CMakeLists.txt` | +22 / -14 | Keep the API tooling out of the web build |
 | 7 | `3rdParty/EasyLogging++/EasyLogging/src/easylogging++.h` | +3 / -2 | Operating system detection in the logger |
 | 8 | `Source/AliveLibAE/Io.cpp` | +23 / -0 | Case insensitive file open |
+| 9 | `Source/AliveLibAE/Movie.cpp` | +13 / -0 | FMV audio sync waits yield to the browser |
 
 ## 1: GLES2 context before window creation
 
@@ -68,6 +69,14 @@ Windows, DOS and the original disc never cared about case, so this is a web port
 `SDL_IOFromFile` is reached from that one place, so the fix covers the movies and every other raw open at once.
 
 **Upstream:** worth reporting, since it only shows up on case sensitive filesystems and the engine already assumes the opposite everywhere else.
+
+## 9: FMV audio waits must yield to the browser
+
+The AE movie player syncs video to audio: after pushing each decoded audio frame it waits, in a tight `for(;;)` loop, until the sound buffer play position has advanced far enough (`SND_Get_Sound_Entry_Pos_4EF620` compared with `kTotalAudioToPlay`). On the desktop the play position moves on the audio thread while the main thread waits, so the loop exits almost at once. In the browser there is only one thread: the play position only advances when the browser audio callback runs, and the waiting loop keeps the event loop busy, so the callback never runs. The loop spins on a frozen position until its own 2 second failsafe fires (the `Unknown failure case` that sets `bNoAudioOrAudioError`), which mutes that movie for good. What was left to hear was the first buffered 0.33 seconds playing over and over: a skip on repeat.
+
+The patch adds an `SDL_Delay(1)` in both wait loops (the audio sync loop, and the wall clock frame wait below it) under `#ifdef __EMSCRIPTEN__`. `SDL_Delay` becomes `emscripten_sleep` in this build (ASYNCIFY, the same yield the frame present already relies on), the audio callback runs while the movie player waits, the play position moves, and the sync behaves like the desktop. Game audio was never affected: outside the movies, nothing waits on the play position.
+
+**Upstream:** yes. The busy wait assumes a multithreaded audio backend; any single threaded or callback driven backend breaks it the same way.
 
 ---
 

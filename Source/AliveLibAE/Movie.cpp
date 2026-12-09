@@ -480,6 +480,11 @@ EXPORT s8 CC DDV_Play_Impl_4932E0(const char_type* pMovieName)
                 while ((s32)(SYS_GetTicks() - movieStartTimeStamp_5CA244) <= (1000 * fmv_num_read_frames_5CA23C / pMasher_header_5CA1E4->field_8_frame_rate))
                 {
                     // Wait for the amount of time the frame would take to display at the given framerate
+#ifdef __EMSCRIPTEN__
+                    // One thread in the browser: yield so the audio callback
+                    // can run while we wait (SDL_Delay becomes emscripten_sleep)
+                    SDL_Delay(1);
+#endif
                 }
             }
             else
@@ -500,6 +505,14 @@ EXPORT s8 CC DDV_Play_Impl_4932E0(const char_type* pMovieName)
                     s32 counter = 0;
                     for (;;)
                     {
+#ifdef __EMSCRIPTEN__
+                        // The sound buffer play position only moves when the
+                        // browser audio callback runs, and the browser is one
+                        // thread: without this yield the wait below spins on a
+                        // frozen position, hits its timeout, and mutes the
+                        // movie audio for good (patch 9).
+                        SDL_Delay(1);
+#endif
                         const u32 fmv_cur_audio_pos = SND_Get_Sound_Entry_Pos_4EF620(&fmv_sound_entry_5CA208);
                         const s32 fmv_audio_left_to_play = oldBufferPlayPos_5CA22C - fmv_cur_audio_pos;
                         if (fmv_audio_left_to_play > fmv_sound_entry_size / 2)
