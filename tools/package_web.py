@@ -16,9 +16,10 @@ from. The game files come from:
   * a default install of the game (GOG), or
   * a lone .ISO image in the current folder.
 
-With no source at all the tool writes out/gamefiles/readme.txt instead:
-it lists the 125 files to drop there and the legal note, so a first run
-without a source still tells the user exactly what to do.
+With no source at all the tool still writes its www folder, with a
+gamefiles/readme.txt inside instead of the game files: the readme lists
+the 125 files to drop there and the legal note, so a first run without a
+source still tells the user exactly what to do.
 
 When everything is there (runtime complete, and the 125 game files found
 and valid), the tool writes a "www" folder, named like the document
@@ -630,8 +631,10 @@ def main():
                   'CD drive or the .ISO image to use.', file=sys.stderr)
             return 1
         # leave something to read instead of an empty error: the guide
-        # folder carries the name the loader itself fetches from
-        guide = write_gamefiles_guide(run_dir)
+        # lands in the www folder this tool would have written, so the
+        # readme sits in the very folder to upload, and the game files go
+        # in its gamefiles/ subfolder
+        guide = write_gamefiles_guide(OUT_DIR)
         if guide:
             print('no game files source found.')
             print('created %s' % guide)
@@ -639,7 +642,7 @@ def main():
                   'lists every file the loader expects.')
         else:
             print('ERROR: no game files source, and %s already holds files.'
-                  % os.path.join(run_dir, GAMEFILES_DIR), file=sys.stderr)
+                  % os.path.join(OUT_DIR, GAMEFILES_DIR), file=sys.stderr)
             print('pass the folder, the mounted CD drive or the .ISO image '
                   'to use.', file=sys.stderr)
         return 1

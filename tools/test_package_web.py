@@ -366,11 +366,9 @@ class DeployTest(ChdirTest):
         self.make_run_files()
         code, out = self.run_main()
         self.assertEqual(code, 1)
-        guide = os.path.join(package_web.find_run_dir(), package_web.GAMEFILES_DIR,
+        guide = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR,
                              'readme.txt')
         self.assertTrue(os.path.isfile(guide), 'the guide folder must be created')
-        self.assertFalse(os.path.exists(package_web.OUT_DIR),
-                         'no source means no www folder')
         with open(guide, encoding='utf-8') as fh:
             text = fh.read()
         for name in package_web.REQUIRED:
@@ -388,12 +386,12 @@ class DeployTest(ChdirTest):
 
     def test_guide_never_touches_existing_files(self):
         # a folder left by a previous run is never overwritten
-        path = os.path.join(package_web.find_run_dir(), package_web.GAMEFILES_DIR)
+        path = os.path.join(package_web.OUT_DIR, package_web.GAMEFILES_DIR)
         os.makedirs(path)
         keep = os.path.join(path, 's1.lvl')
         with open(keep, 'wb') as fh:
             fh.write(b'keep')
-        self.assertIsNone(package_web.write_gamefiles_guide(package_web.find_run_dir()))
+        self.assertIsNone(package_web.write_gamefiles_guide(package_web.OUT_DIR))
         with open(keep, 'rb') as fh:
             self.assertEqual(fh.read(), b'keep')
 

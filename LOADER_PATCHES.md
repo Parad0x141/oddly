@@ -59,7 +59,7 @@ A second canvas on top of the game canvas renders the frame through a small frag
 
 The source is an argument (a folder, a mounted CD drive, a `.ISO` image), then a default install of the game (the GOG folder, then whatever GOG wrote in the registry), then a lone `.ISO` in the working folder. An argument always wins when passed. Every install candidate is checked against the required list before being picked, so a folder that only looks like an install falls through to the next one, and the log always prints which source won.
 
-When no source is found the tool writes `out/gamefiles/readme.txt` instead of failing cold. `gamefiles/` is the folder the loader fetches from when `out/` is served, so the readme sits exactly where the user has to act: it lists all 125 required files, explains that dropping them there lets the loader cache them for the next visit, and states that the user must own the game and is responsible for whatever their own server delivers. The console points at that readme. A `--check` run still writes nothing at all.
+When no source is found the tool writes `www/gamefiles/readme.txt` instead of failing cold. `www/` is the folder to upload and `gamefiles/` is what the loader fetches from, so the readme sits exactly where the user has to act: it lists all 125 required files, explains that dropping them there lets the loader cache them for the next visit, and states that the user must own the game and is responsible for whatever their own server delivers. The console points at that readme. A `--check` run still writes nothing at all.
 
 ---
 
