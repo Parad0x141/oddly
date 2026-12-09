@@ -75,6 +75,25 @@ cmake --build build --target relive
 
 Every new terminal needs the Emscripten environment again (the `source` line above). Ninja must already be installed and on your PATH.
 
+## Put it on a server
+
+**What it is.** A folder of plain files. Oddly ships a deployment tool, `tools/package_web.py`, which collects the runtime and your own game files and writes a `www` folder ready to host: the two pages, the engine, one game folder per game with its manifest, and a local runner. With the release archive you skip even that: the archive is already the skeleton, and its two game folders come with a readme listing every expected file.
+
+**How.** It could hardly be simpler: a plain static HTTP server is all it takes. No backend, no database, no configuration, no runtime to install on the machine. From the repository root (or from anywhere, the tool finds its runtime alone):
+
+```bash
+python tools/package_web.py                  # auto detects your GOG installs
+python tools/package_web.py "D:"             # a mounted CD drive
+python tools/package_web.py "abe.iso"        # one image, or several: they are merged
+python tools/package_web.py --check          # look before you leap, writes nothing
+```
+
+Then upload the CONTENTS of `www` wherever you already have web space: nginx, Apache, GitHub Pages, Netlify, a NAS, a spare box in a closet. Only two details matter. The server must serve `.wasm` as `application/wasm`, which every server does by default since 2018 except some old NAS firmware. And some hosts refuse `.lvl` and `.ddv` files: `--upload-safe` renames them on the server side (the manifest keeps both names) so the picky ones accept them.
+
+**Why.** Because it stays trivial, and that is the point: the whole game plays client side, the server only hands out static files, and there is nothing to maintain, nothing to patch, nothing that can leak. After the first visit the game is instant: the loader keeps the game files in the browser, so the 600 MB cross the wire once, not on every visit. The Clear cache button in the drawer wipes them again on purpose, and it exists for good reasons: to give back the browser storage when you stop playing (600 MB per game is real disk space), to fix a cache gone wrong, or to force a fresh download after an update. And it keeps getting better: the loading flow, the storage footprint and the page itself are still being optimized, and every improvement lands in a plain folder of files you can drop on any server again.
+
+**Your files, your server.** This project ships no game data at all. You bring your own copy of the games, and what your server delivers is for your own use: redistributing the game through it would be your responsibility alone. The feature is here for convenience, so that people who already own the games can play them from wherever they want, as long as they know their server's address. It is not a distribution vector, and it must not become one. The author of the loader declines all responsibility in case of misuse.
+
 ## Credits
 
 * **[R.E.L.I.V.E.](https://aliveteam.github.io/) engine**: © **Alive Team**. They did the hard part: rewriting the original engines, function by function. This project is a thin coat of web paint on their work.
