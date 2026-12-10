@@ -26,6 +26,21 @@
 
 *Status: **beta** (`BETAv0.2.2`)*: *Abe's Oddysee* and *Abe's Exoddus* are both fully playable from boot to ending, each on its own page. The save system is functional and currently being tested (like the PC version, the quicksave slot lives in memory and does not survive a reload, use the pause menu save for that). Current limits: a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
 
+## Screenshots
+
+<p align="center">
+  <img src="out/shot-loader.webp" alt="Oddly: the loader, the banner and the game frame" width="760">
+</p>
+
+<p align="center">
+  <img src="out/shot-oddysee.webp" alt="Abe's Oddysee: RuptureFarms" width="420">
+  <img src="out/shot-exoddus.webp" alt="Abe's Exoddus: the caves of Necrum" width="420">
+</p>
+
+<p align="center">
+  <img src="out/shot-fmv.webp" alt="A cutscene playing in the browser" width="760">
+</p>
+
 ## Download the latest release
 
 If you only want to play, skip the build entirely: the latest release ships the whole runtime, already compiled. Unzip it, and since it carries no game data at all, provide your own files by hand: drop them into `gamefiles/` for Abe's Oddysee and `gamefiles-ae/` for Abe's Exoddus. The readme inside each folder lists every expected file. Then serve the folder (see *Put it on a server* below) or run `run_local_server.bat` to play locally.
