@@ -132,7 +132,7 @@ No, there are no plans for that. Oddly is about the original games.
 
 ## Credits
 
-* **[R.E.L.I.V.E.](https://aliveteam.github.io/) engine**: © **Alive Team**. They did the hard part: rewriting the original engines, function by function. This project is a thin coat of web paint on their work.
+* **[R.E.L.I.V.E.](https://aliveteam.github.io/) engine**: © **Alive Team**. They did the hard part: rewriting the original engines, function by function. Oddly is the web layer on top, plus the handful of fixes the browser's single thread forces into the engine itself. None of it is possible without their work.
 * **[Emscripten](https://emscripten.org)**, **[SDL](https://libsdl.org)** and **WebAssembly**: the stack that lets a 1997 C++ game live in a browser tab.
 * *Oddworld: Abe's Oddysee* and *Oddworld: Abe's Exoddus* © Oddworld Inhabitants. This project redistributes **no game assets**. You must own a copy.
 * And a warm wink to all the code borrowed, translated, patched and glued from forums, gists and blog posts at 2 a.m. to make this work. You know who you are. ❤️
