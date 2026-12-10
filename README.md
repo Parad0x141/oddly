@@ -26,6 +26,8 @@
 
 *Status: **beta** (`BETAv0.2.2`)*: *Abe's Oddysee* and *Abe's Exoddus* are both fully playable from boot to ending, each on its own page. The save system is functional and currently being tested (like the PC version, the quicksave slot lives in memory and does not survive a reload, use the pause menu save for that). Current limits: a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
 
+*Tested on Windows 10 with Chrome, Edge, Firefox, Opera and Opera GX: fully operational on all of them.*
+
 ## Screenshots
 
 <p align="center">
