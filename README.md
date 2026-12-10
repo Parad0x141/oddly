@@ -33,8 +33,11 @@
 </p>
 
 <p align="center">
-  <img src="out/shot-oddysee.webp" alt="Abe's Oddysee: RuptureFarms" width="420">
-  <img src="out/shot-exoddus.webp" alt="Abe's Exoddus: the caves of Necrum" width="420">
+  <img src="out/shot-oddysee.webp" alt="Abe's Oddysee: RuptureFarms" width="760">
+</p>
+
+<p align="center">
+  <img src="out/shot-exoddus.webp" alt="Abe's Exoddus: the caves of Necrum" width="760">
 </p>
 
 <p align="center">
