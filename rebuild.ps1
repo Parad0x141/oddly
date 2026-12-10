@@ -10,7 +10,7 @@
 # Nothing is downloaded and nothing is installed: it reuses what
 # bootstrap.ps1 set up (emsdk\, the SDL3 port, the build\ folder) and only
 # runs the compile. The result lands in out\: relive.js and relive.wasm,
-# ready for python tools\package_web.py.
+# ready for the deployment tool (being rewritten, see README).
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -57,4 +57,4 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'the build failed'; exit 1 }
 
 Write-Host ''
 Write-Host 'DONE: all Mudokons accounted for. out\relive.js and out\relive.wasm are up to date.'
-Write-Host 'Next: python tools\package_web.py "<your game files folder or CD .ISO>"'
+Write-Host 'Next: see README, section "Put it on a server" (a new deployment tool is on the way)'
