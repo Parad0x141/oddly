@@ -48,7 +48,7 @@
 
 ## Download the latest release
 
-If you only want to play, skip the build entirely: the latest release ships the whole runtime, already compiled. Unzip it, and since it carries no game data at all, provide your own files by hand: drop them into `gamefiles/` for Abe's Oddysee and `gamefiles-ae/` for Abe's Exoddus. The readme inside each folder lists every expected file. Then serve the folder (see *Put it on a server* below) or run `run_local_server.bat` to play locally.
+If you only want to play, skip the build entirely: the latest release ships the whole runtime, already compiled. Unzip it, and since it carries no game data at all, provide your own files by hand: drop them into `gamefiles/` for Abe's Oddysee and `gamefiles-ae/` for Abe's Exoddus. Both folders ship empty in the release, and the readme inside each one lists every expected file: that readme lives only in those empty folders. Then serve the folder (see *Put it on a server* below) or run `run_local_server.bat` to play locally.
 
 ## Build it yourself
 
@@ -101,9 +101,9 @@ Every new terminal needs the Emscripten environment again (the `source` line abo
 
 ## Put it on a server
 
-**What it is.** A folder of plain files: the two pages, the engine, one game folder per game with its manifest, and a local runner. The release archive is exactly that folder, and its two game folders come with a readme listing every expected file: drop your own game files in and it is ready to host.
+**What it is.** A folder of plain files: the two pages, the engine, the two manifests, one game folder per game, and a local runner. The release archive is exactly that folder, with both game folders empty and each one carrying a readme listing every expected file: drop your own game files in and it is ready to host.
 
-**How.** It could hardly be simpler: a plain static HTTP server is all it takes. No backend, no database, no configuration, no runtime to install on the machine. Unpack the release archive, add your own game files to its two game folders (each readme lists exactly which), then upload the CONTENTS of the folder wherever you already have web space: nginx, Apache, GitHub Pages, Netlify, a NAS, a spare box in a closet. Only two details matter. The server must serve `.wasm` as `application/wasm`, which every server does by default since 2018 except some old NAS firmware. And some hosts refuse `.lvl` and `.ddv` files, so make sure yours accepts them.
+**How.** It could hardly be simpler: a plain static HTTP server is all it takes. No backend, no database, no configuration, no runtime to install on the machine. Unpack the release archive, add your own game files to its two game folders (the readmes that ship in them, and only there, list exactly which), then upload the CONTENTS of the folder wherever you already have web space: nginx, Apache, GitHub Pages, Netlify, a NAS, a spare box in a closet. Only two details matter. The server must serve `.wasm` as `application/wasm`, which every server does by default since 2018 except some old NAS firmware. And some hosts refuse `.lvl` and `.ddv` files, so make sure yours accepts them.
 
 **Why.** Because it stays trivial, and that is the point: the whole game plays client side, the server only hands out static files, and there is nothing to maintain, nothing to patch, nothing that can leak. After the first visit the game is instant: the loader keeps the game files in the browser, so the 600 MB cross the wire once, not on every visit. The Clear cache button in the drawer wipes them again on purpose, and it exists for good reasons: to give back the browser storage when you stop playing (600 MB per game is real disk space), to fix a cache gone wrong, or to force a fresh download after an update. And it keeps getting better: the loading flow, the storage footprint and the page itself are still being optimized, and every improvement lands in a plain folder of files you can drop on any server again.
 
