@@ -16,6 +16,7 @@ Everything Oddly adds on the browser side: `out/` and `tools/`, 10 files, about 
 | 8 | `out/run_local_server.py` | Static server with cache revalidation headers |
 | 9 | `out/index.html` + `out/index2.html` | One page per game: Abe's Oddysee, Abe's Exoddus |
 | 10 | `out/index.html` + `out/index2.html` | Wasm preload while the page still parses |
+| 11 | `out/app.js` | The download button is only offered when the server has the files |
 
 ## 1 and 2: defending the canvas size
 
@@ -65,6 +66,12 @@ Two things must never be shared between the pages, both scoped by the game id: t
 ## 10: the module starts with the page
 
 `relive.wasm` weighs about 5 MB, and it used to be asked for only when `relive.js` ran at the end of the body, after `iso.js` and `app.js` had loaded and parsed, so the transfer started late. Both pages now carry `<link rel="preload" as="fetch" crossorigin href="./relive.wasm">` in the head: the request starts while the HTML is still parsing, and the engine's own fetch of the same URL joins the preload instead of opening a second one, so there is still exactly one request for the module. The `crossorigin` matches the mode of the fetch the engine makes, which is what lets the two meet.
+
+## 11: the download button checks before it promises
+
+The manifest is a list of what the game needs, not a proof that the server has it: it travels in the release whether the game files do or not. The button used to be offered as soon as the manifest was read, so a page deployed over empty game folders offered a download it could not serve, and the click failed halfway through on the first missing file.
+
+Now the loader asks the server first. Three files, spread across the list, are asked for with `HEAD`, which moves no payload at all: a host that refuses `HEAD` is asked for the first byte of the file instead. All three must answer, so a folder that is only partly filled does not pass either, since the download would stop on the missing one anyway. The button stays grey until the answer is in, and the answer is kept for the life of the page, as the content of the server does not change under it. Without the files, or without the manifest at all, the button stays grey and the message points at picking a folder or a CD image instead.
 
 ---
 

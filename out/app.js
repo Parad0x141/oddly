@@ -650,6 +650,7 @@
     //  engine and break the intended order of cutscenes/levels.
     // ============================================================
     var manifest = null;
+    var serverFilesProbe = null;
     var started = false;
 
     function fmtMiB(n) { return (n / 1048576).toFixed(0) + ' MB'; }
@@ -671,6 +672,53 @@
           return { have: have, total: m.count, complete: have === m.count };
         });
       });
+    }
+
+    // The manifest is a list of what should be there, not the proof that it
+    // is: it ships with the release whether the game files do or not. So
+    // before the download is offered, the files themselves are asked for. A
+    // few of them, spread through the list, are enough: when one is missing
+    // the folder is only partly filled, so the download would stop halfway
+    // anyway.
+    function fileIsOnServer(url) {
+      // A HEAD is all it takes and it moves no payload. A host that refuses
+      // HEAD is asked for the first byte of the file instead.
+      return fetch(url, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+        if (r.status !== 405 && r.status !== 501) {
+          return r.ok;
+        }
+        return fetch(url, {
+          method: 'GET',
+          headers: { Range: 'bytes=0-0' },
+          cache: 'no-store'
+        }).then(function (r2) {
+          if (r2.body && r2.body.cancel) { r2.body.cancel(); }
+          return r2.ok || r2.status === 206;
+        });
+      }).catch(function () { return false; });
+    }
+
+    function serverHasGameFiles() {
+      // The answer is memoized: updateFetchBtn runs again after every button
+      // event, and the content of the server does not change under the page.
+      if (serverFilesProbe) return serverFilesProbe;
+      serverFilesProbe = loadManifest().then(function (m) {
+        if (!m.files || !m.files.length) {
+          return false;
+        }
+        var base = m.base || CFG.base;
+        var picks = [m.files[0],
+                     m.files[Math.floor(m.files.length / 2)],
+                     m.files[m.files.length - 1]];
+        return Promise.all(picks.map(function (f) {
+          return fileIsOnServer(base + f.url);
+        })).then(function (oks) {
+          return oks.indexOf(false) === -1;
+        });
+      }).catch(function () {
+        return false;             // no manifest: same answer as no files
+      });
+      return serverFilesProbe;
     }
 
     function updateFetchBtn() {
@@ -695,26 +743,53 @@
           btnPlay.disabled = false;
           btnClear.disabled = false;
           setStatus('Local cached files detected. Press Play.', '');
-        } else if (c.have > 0) {
-          btnFetch.disabled = false;
-          btnFetch.textContent = '⬇ Download game files from server (' +
-            fmtMiB(manifest.totalSize) + ', ' + c.have + '/' + c.total + ' cached)';
-          btnPick.disabled = false;
-          btnPlay.hidden = true;
-          btnClear.disabled = false;
-          setStatus('Partial local cache (' + c.have + '/' + c.total + '). Resume the download.', 'busy');
-        } else {
-          btnFetch.disabled = false;
-          btnFetch.textContent = '⬇ Download game files from server (' + fmtMiB(manifest.totalSize) + ')';
-          btnPick.disabled = false;
-          btnPlay.hidden = true;
-          btnClear.disabled = false;
+          return;
         }
+        // The manifest is not enough to offer the download: ask the server
+        // for the files themselves first. The button stays grey until the
+        // answer is in, so it never promises something the server cannot do.
+        btnFetch.disabled = true;
+        return serverHasGameFiles().then(function (have) {
+          if (started) return;
+          if (!have) {
+            btnFetch.disabled = true;
+            btnFetch.textContent = '⬇ Download game files from server';
+            btnPick.disabled = false;
+            btnPlay.hidden = true;
+            btnClear.disabled = c.have === 0;
+            setStatus('No game files are present on this server. Provide your own copy: select a game folder or a CD .ISO image.', 'err');
+            return;
+          }
+          if (c.have > 0) {
+            btnFetch.disabled = false;
+            btnFetch.textContent = '⬇ Download game files from server (' +
+              fmtMiB(manifest.totalSize) + ', ' + c.have + '/' + c.total + ' cached)';
+            btnPick.disabled = false;
+            btnPlay.hidden = true;
+            btnClear.disabled = false;
+            setStatus('Partial local cache (' + c.have + '/' + c.total + '). Resume the download.', 'busy');
+          } else {
+            btnFetch.disabled = false;
+            btnFetch.textContent = '⬇ Download game files from server (' + fmtMiB(manifest.totalSize) + ')';
+            btnPick.disabled = false;
+            btnPlay.hidden = true;
+            btnClear.disabled = false;
+          }
+        });
       }).catch(function () {
-        btnFetch.disabled = false;
+        // No manifest at all: there is no list to download from, so the
+        // button cannot promise anything. A cache from an earlier visit is
+        // still there to be given back, so Clear stays available for it.
+        btnFetch.disabled = true;
         btnPick.disabled = false;
+        btnPlay.hidden = true;
         btnFetch.textContent = '⬇ Download game files from server';
         setStatus('No game files are present on this server. Provide your own copy: select a game folder or a CD .ISO image.', 'err');
+        idbGetAllNames().then(function (names) {
+          btnClear.disabled = Object.keys(names).length === 0;
+        }).catch(function () {
+          btnClear.disabled = true;
+        });
       });
     }
 
