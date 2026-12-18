@@ -315,7 +315,14 @@
         log('filter link error: ' + gl.getProgramInfoLog(p));
         return null;
       }
-      return p;
+      // A linked program never moves its uniforms again: the three
+      // locations are looked up once here instead of on every frame.
+      return {
+        handle: p,
+        aPos: gl.getAttribLocation(p, 'aPos'),
+        uTex: gl.getUniformLocation(p, 'uTex'),
+        uRows: gl.getUniformLocation(p, 'uRows')
+      };
     }
 
     function initGL() {
@@ -359,29 +366,38 @@
     function drawFilterFrame() {
       var f = FILTERS[filterIndex].id;
       if (f === 'native' || !glReady) return;
-      var prog = glPrograms[f];
-      if (!prog) return;
+      var entry = glPrograms[f];
+      if (!entry) return;
       sizeScreenCanvas();
       gl.viewport(0, 0, screenCanvas.width, screenCanvas.height);
-      gl.useProgram(prog);
+      gl.useProgram(entry.handle);
       gl.bindBuffer(gl.ARRAY_BUFFER, glQuad);
-      var loc = gl.getAttribLocation(prog, 'aPos');
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(entry.aPos);
+      gl.vertexAttribPointer(entry.aPos, 2, gl.FLOAT, false, 0, 0);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, glTex);
-      // read the current SDL canvas as a texture, every frame
+      // read the current SDL canvas as a texture, every drawn frame
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-      gl.uniform1i(gl.getUniformLocation(prog, 'uTex'), 0);
-      var rowsLoc = gl.getUniformLocation(prog, 'uRows');
-      if (rowsLoc) gl.uniform1f(rowsLoc, canvas.height);
+      gl.uniform1i(entry.uTex, 0);
+      if (entry.uRows) gl.uniform1f(entry.uRows, canvas.height);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
     var filterLoopActive = false;
+    // Nothing tells this loop when the engine has presented a frame, so the
+    // redraw is capped instead: the raw loop would push the picture to the
+    // GPU at the refresh rate of the screen, twice as often as a 144 Hz
+    // monitor needs and many times over when the game holds a still frame.
+    // Every push uploads the whole 640x480 canvas again.
+    var FILTER_FRAME_MS = 13.8;
+    var lastFilterFrame = 0;
     function filterLoop() {
       if (!filterLoopActive) return;
-      drawFilterFrame();
+      var now = performance.now();
+      if (now - lastFilterFrame >= FILTER_FRAME_MS) {
+        lastFilterFrame = now;
+        drawFilterFrame();
+      }
       requestAnimationFrame(filterLoop);
     }
 
