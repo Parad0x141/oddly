@@ -2,7 +2,7 @@
 
 Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing) engine.
 
-**Scope: 10 files, 155 lines added, 23 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
+**Scope: 11 files, 185 lines added, 26 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
 
 ## The patches
 
@@ -17,7 +17,8 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 7 | `3rdParty/EasyLogging++/EasyLogging/src/easylogging++.h` | +3 / -2 | Operating system detection in the logger |
 | 8 | `Source/AliveLibAE/Io.cpp` | +23 / -0 | Case insensitive file open |
 | 9 | `Source/AliveLibAE/Movie.cpp` | +13 / -0 | FMV audio sync waits yield to the browser |
-| 10 | `Source/AliveLibAE/Sys.cpp` | +8 / -0 | The message pump yields to the browser |
+| 10 | `Source/AliveLibAE/Sys.cpp` | +9 / -0 | The message pump yields to the browser |
+| 11 | `Source/AliveLibAE/Sound/SDLSoundSystem.cpp` | +29 / -3 | Stereo FMV voices interpolate instead of repeating samples |
 
 ## 1: GLES2 context before window creation
 
@@ -88,6 +89,14 @@ A crash report made it plain: no JavaScript error, no wasm abort, memory perfect
 `Sys_PumpMessages_4EE4F4` is the single place every one of those loops goes through (AO wraps it too), so the patch sits there: one `SDL_Delay(1)` under `#ifdef __EMSCRIPTEN__`, which becomes `emscripten_sleep` in this build. Pumping now actually pumps: the loop yields, the browser delivers the key event, the state changes, the loop exits. Every input wait in both engines is covered at once, including the eight loops nobody had found yet.
 
 **Upstream:** yes. Same class as patch 9: any single threaded backend turns these waits into freezes.
+
+## 11: Stereo FMV voices have to resample
+
+`RenderStereoSample` reads the voice buffer with a plain truncated index, `buf[(s32)fPlaybackPosition]`, then advances by `fFrequency`. Only FMV voices are stereo, and a movie carries its own sample rate, so that advance is not 1.0. Oddysee cutscenes run at 37800 Hz against the 44100 of the sound system, which is 0.857: over seven output samples the index walks 0, 0, 1, 2, 3, 4, 5, 6, 6, 7, so one sample out of seven is played twice. Each repeat is a one sample stall in the waveform, at a fixed 6300 Hz rate, and that is the crackle running under every Oddysee cutscene from the first second to the last.
+
+The mono path already interpolates when `mAudioFilterMode` is `Linear`, which is the default, while the stereo path carried a `TODO: Resampling for stereo` and did nothing. The patch mirrors the mono case: read the two neighbouring frames, blend them by the fractional part, wrap to the first frame for a looping voice and hold the last frame for a one shot. A movie already at 44100 has a fraction of 0, so Exoddus cutscenes come out bit identical.
+
+**Upstream:** yes. The TODO is upstream's own, the missing piece is a resampler, and the defect appears on any sound system rate that differs from the movie rate.
 
 ---
 

@@ -269,8 +269,8 @@ void SDLSoundSystem::RenderSoundBuffer(SDLSoundBuffer& entry, StereoSample_S16* 
         {
             reverbPass = true; // Todo: determine this with flags in the sound object itself.
                                // For Stereo buffers. The only time this is played is for FMV's.
-                               // Right now, unless the playback device is at 44100 hz, it sounds awful.
-                               // TODO: Resampling for stereo
+                               // Resampling for stereo lives in RenderStereoSample: a movie
+                               // carries its own sample rate, so the read rate is not 1.0.
 
             RenderStereoSample(pVoiceBufferPtr, pVoice, i);
         }
@@ -348,7 +348,33 @@ void SDLSoundSystem::RenderMonoSample(Sint16* pVoiceBufferPtr, SDLSoundBuffer* p
 
 void SDLSoundSystem::RenderStereoSample(Sint16* pVoiceBufferPtr, SDLSoundBuffer* pVoice, s32 i)
 {
-    StereoSample_S16 pSample = reinterpret_cast<StereoSample_S16*>(pVoiceBufferPtr)[static_cast<s32>(pVoice->mState.fPlaybackPosition)];
+    const auto pFrames = reinterpret_cast<StereoSample_S16*>(pVoiceBufferPtr);
+    const f32 playbackPosition = pVoice->mState.fPlaybackPosition;
+    const s32 frameIdx = static_cast<s32>(playbackPosition);
+
+    StereoSample_S16 pSample = pFrames[frameIdx];
+
+    if (mAudioFilterMode == AudioFilterMode::Linear)
+    {
+        // Only FMV voices are stereo, and a movie carries its own sample rate: 37800
+        // for Oddysee against the 44100 of the sound system, so fFrequency is 0.857.
+        // Reading with a plain truncated index repeated one sample in every 7 output
+        // samples, a fixed pattern that crackled over the whole cutscene. Interpolate
+        // between the two neighbouring frames instead, like RenderMonoSample does.
+        const s32 frameCount = pVoice->mState.iSampleCount / pVoice->mState.iChannels;
+        s32 nextIdx = frameIdx + 1;
+        if (nextIdx >= frameCount)
+        {
+            // A looping voice wraps around the ring buffer, a one shot holds its last frame
+            nextIdx = pVoice->mState.bLoop ? 0 : frameIdx;
+        }
+
+        const StereoSample_S16 next = pFrames[nextIdx];
+        const f32 fraction = playbackPosition - static_cast<f32>(frameIdx);
+        pSample.left = static_cast<s16>(pSample.left + ((next.left - pSample.left) * fraction));
+        pSample.right = static_cast<s16>(pSample.right + ((next.right - pSample.right) * fraction));
+    }
+
     mTempSoundBuffer[i].left = static_cast<s16>((pSample.left * pVoice->mState.iVolume) / 127);
     mTempSoundBuffer[i].right = static_cast<s16>((pSample.right * pVoice->mState.iVolume) / 127);
 
