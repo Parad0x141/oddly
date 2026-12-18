@@ -429,7 +429,10 @@
     }
 
     btnFilter.addEventListener('click', function () { setFilter(filterIndex + 1); });
-    updateFilterButtons();
+    // The choice lives in localStorage: apply it on the way in. Without this
+    // the button announces a filter that is not running, and the first click
+    // steps past it to the next one instead of turning it on.
+    setFilter(filterIndex);
 
     // ============================================================
     //  game bootstrap
