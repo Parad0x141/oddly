@@ -5,6 +5,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The module is only asked for when relive.js runs, at the end of the body:
+     ask for it here so the download starts while the page still parses.
+     crossorigin matches the mode of the fetch the engine makes. -->
+<link rel="preload" as="fetch" crossorigin href="./relive.wasm">
 <title>Oddly</title>
 <style>
   /* ============================================================
