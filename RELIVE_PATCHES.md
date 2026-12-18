@@ -118,4 +118,4 @@ The patch waits before the stop. It reads the play position through `GetCurrentP
 
 ---
 
-*Engine changes last verified against `upstream/master` after commit `0d8c0246d`.*
+*Engine changes last verified against `upstream/master` after commit `fe6f54c4b`.*
