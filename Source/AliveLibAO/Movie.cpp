@@ -494,6 +494,14 @@ void Movie::VUpdate_489EA0()
         while ((signed int) (SYS_GetTicks() - movieStartTimeStamp) <= maxAudioSyncTimeWait)
         {
             // Wait for the amount of time the frame would take to display at the given framerate
+#ifdef __EMSCRIPTEN__
+            // One thread in the browser: this pacing wait spins for most of the
+            // 66ms frame, and the audio callback runs on that same thread, so it
+            // misses its buffers and the whole cutscene crackles. SDL_Delay
+            // becomes emscripten_sleep here (ASYNCIFY), the yield patches 9 and
+            // 10 already rely on.
+            SDL_Delay(1);
+#endif
         }
 
         SYS_EventsPump_44FF90();

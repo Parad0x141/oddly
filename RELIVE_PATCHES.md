@@ -2,7 +2,7 @@
 
 Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing) engine.
 
-**Scope: 11 files, 185 lines added, 26 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
+**Scope: 12 files, 193 lines added, 26 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
 
 ## The patches
 
@@ -19,6 +19,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 9 | `Source/AliveLibAE/Movie.cpp` | +13 / -0 | FMV audio sync waits yield to the browser |
 | 10 | `Source/AliveLibAE/Sys.cpp` | +9 / -0 | The message pump yields to the browser |
 | 11 | `Source/AliveLibAE/Sound/SDLSoundSystem.cpp` | +29 / -3 | Stereo FMV voices interpolate instead of repeating samples |
+| 12 | `Source/AliveLibAO/Movie.cpp` | +8 / -0 | The FMV pacing wait yields to the browser |
 
 ## 1: GLES2 context before window creation
 
@@ -97,6 +98,14 @@ A crash report made it plain: no JavaScript error, no wasm abort, memory perfect
 The mono path already interpolates when `mAudioFilterMode` is `Linear`, which is the default, while the stereo path carried a `TODO: Resampling for stereo` and did nothing. The patch mirrors the mono case: read the two neighbouring frames, blend them by the fractional part, wrap to the first frame for a looping voice and hold the last frame for a one shot. A movie already at 44100 has a fraction of 0, so Exoddus cutscenes come out bit identical.
 
 **Upstream:** yes. The TODO is upstream's own, the missing piece is a resampler, and the defect appears on any sound system rate that differs from the movie rate.
+
+## 12: The AO FMV pacing wait must yield to the browser
+
+The Oddysee movie player paces itself on the wall clock: after rendering each frame it waits until `movieStartTimeStamp + 1000 * frames / 15 - 200`, inside a `while` loop with an empty body. On the desktop that costs nothing, DirectSound mixes on its own thread while the main thread burns cycles. In the browser the audio callback is a `ScriptProcessorNode` handler, which the browser can only run on the main thread, so the wait starves it: the callback misses its buffers, the context has nothing to play in their place, and the cutscene crackles from the first frame to the last. The AE player got the same treatment in patch 9, this loop was simply never looked at, because the desktop build never needed it.
+
+The patch adds one `SDL_Delay(1)` under `#ifdef __EMSCRIPTEN__`, which becomes `emscripten_sleep` in this build. The pacing itself does not move: the loop still exits on the same timestamp, it only hands the thread back to the browser while it waits.
+
+**Upstream:** yes. Same class as patch 9, and the empty body of the loop is the giveaway.
 
 ---
 
