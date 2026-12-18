@@ -4,7 +4,7 @@
 *No installer, no client, no upload. Just Abe in a tab.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square)](LICENSE)
-[![Release: BETAv0.2.2](https://img.shields.io/badge/Release-BETAv0.2.2-e8a33d?style=flat-square)](https://github.com/Parad0x141/oddly/releases)
+[![Release: BETAv0.2.3](https://img.shields.io/badge/Release-BETAv0.2.3-e8a33d?style=flat-square)](https://github.com/Parad0x141/oddly/releases)
 [![Status: beta](https://img.shields.io/badge/Status-beta-orange?style=flat-square)](https://github.com/Parad0x141/oddly)
 [![Tests: python + loader](https://img.shields.io/badge/Tests-python%20%2B%20loader-2ea44f?style=flat-square)](https://github.com/Parad0x141/oddly/tree/master/tools)
 
@@ -24,7 +24,7 @@
 
 **Oddly** is a web port of the [R.E.L.I.V.E.](https://aliveteam.github.io/) engine: the original Oddworld engines (*Abe's Oddysee* and *Abe's Exoddus*), rebuilt from scratch in C++ and compiled to WebAssembly. The full game runs client side: rendering, audio, the video cutscenes, the saves. Everything happens in one tab.
 
-*Status: **beta** (`BETAv0.2.2`)*: *Abe's Oddysee* and *Abe's Exoddus* are both fully playable from boot to ending, each on its own page. The save system is functional and currently being tested (like the PC version, the quicksave slot lives in memory and does not survive a reload, use the pause menu save for that). Current limits: a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
+*Status: **beta** (`BETAv0.2.3`)*: *Abe's Oddysee* and *Abe's Exoddus* are both fully playable from boot to ending, each on its own page. The save system is functional and currently being tested (like the PC version, the quicksave slot lives in memory and does not survive a reload, use the pause menu save for that). Current limits: a few rough edges are getting polished. **RC1 will be the fully featured and fully tested release.**
 
 *Tested on Windows 10 with Chrome, Edge, Firefox, Opera and Opera GX: fully operational on all of them.*
 
