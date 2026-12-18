@@ -563,12 +563,32 @@
         }
         var reader = resp.body.getReader();
         var chunks = [], got = 0;
+        // When the server announces a size, one buffer of exactly that size
+        // and every chunk lands straight in it: the data is read once instead
+        // of being copied again at the end. The announced size can be wrong,
+        // so the moment a chunk would not fit, what is already in the buffer
+        // goes back to the list and the rest is collected the slow way.
+        var whole = len > 0 ? new Uint8Array(len) : null;
         return (function pump() {
           return reader.read().then(function (r) {
             if (r.done) {
+              if (whole) {
+                if (got === whole.byteLength) return whole;
+                return whole.slice(0, got);   // announced size was wrong
+              }
               var out = new Uint8Array(got), off = 0;
               chunks.forEach(function (c) { out.set(c, off); off += c.length; });
               return out;
+            }
+            if (whole) {
+              if (got + r.value.length <= whole.byteLength) {
+                whole.set(r.value, got);
+                got += r.value.length;
+                onBytes(r.value.length, len);
+                return pump();
+              }
+              chunks.push(whole.subarray(0, got));
+              whole = null;
             }
             chunks.push(r.value);
             got += r.value.length;
@@ -783,8 +803,15 @@
       var base = manifest ? manifest.base : CFG.base;
       return fetchWithProgress(base + f.url, function () { /* global bar only */ })
         .then(function (bytes) {
-          // cache for next time; failure here is not fatal
-          return idbPut({ name: f.name, size: f.size, data: bytes.buffer.slice(0) })
+          // cache for next time; failure here is not fatal. The view covers
+          // its whole buffer, so the buffer is stored as it is: a slice here
+          // would copy every downloaded byte a second time for nothing.
+          var buffer = (bytes.byteOffset === 0 &&
+                        bytes.byteLength === bytes.buffer.byteLength)
+            ? bytes.buffer
+            : bytes.buffer.slice(bytes.byteOffset,
+                                 bytes.byteOffset + bytes.byteLength);
+          return idbPut({ name: f.name, size: f.size, data: buffer })
             .catch(function (e) { log('Local cache write failed: ' + e); })
             .then(function () { return bytes; });
         });
