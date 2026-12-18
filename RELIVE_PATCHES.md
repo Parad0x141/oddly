@@ -2,7 +2,7 @@
 
 Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing) engine.
 
-**Scope: 12 files, 193 lines added, 26 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
+**Scope: 11 files, 226 lines added, 26 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
 
 ## The patches
 
@@ -20,6 +20,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 10 | `Source/AliveLibAE/Sys.cpp` | +9 / -0 | The message pump yields to the browser |
 | 11 | `Source/AliveLibAE/Sound/SDLSoundSystem.cpp` | +29 / -3 | Stereo FMV voices interpolate instead of repeating samples |
 | 12 | `Source/AliveLibAO/Movie.cpp` | +8 / -0 | The FMV pacing wait yields to the browser |
+| 13 | `Source/AliveLibAO/Movie.cpp` | +33 / -0 | The end of a cutscene drains the queued audio |
 
 ## 1: GLES2 context before window creation
 
@@ -106,6 +107,14 @@ The Oddysee movie player paces itself on the wall clock: after rendering each fr
 The patch adds one `SDL_Delay(1)` under `#ifdef __EMSCRIPTEN__`, which becomes `emscripten_sleep` in this build. The pacing itself does not move: the loop still exits on the same timestamp, it only hands the thread back to the browser while it waits.
 
 **Upstream:** yes. Same class as patch 9, and the empty body of the loop is the giveaway.
+
+## 13: The end of a cutscene has to drain the queued audio
+
+The Oddysee player writes each decoded audio chunk into a ring buffer that the FMV voice plays on a loop, always keeping about 200 ms of soundtrack ahead of the play position. That lead comes from the pacing in patch 12: the video runs 200 ms ahead of the wall clock while the voice consumes samples in real time, so when the last sector is read the voice is still a fifth of a second short of the end of the file. The cleanup stopped it right there. The queued tail never played, and stopping a wave mid stride clicks: that is the click at the end of every Oddysee cutscene.
+
+The patch waits before the stop. It reads the play position through `GetCurrentPosition`, compares it with the write offset, and yields with `SDL_Delay(1)` until the play position reaches the last chunk written. The wait plays exactly the queued tail, so the soundtrack finishes where the file finishes, and the audio callback that moves the play position runs because of the yield. A skipped cutscene sets a flag and keeps the old behaviour: on Escape the game has to resume at once, not after a fifth of a second. A 500 ms failsafe ends the wait if the play position never moves, with the tab in the background or the audio device gone, so a movie can never hang on the way out.
+
+**Upstream:** yes. The stop cuts real queued audio on any backend, the desktop only hides it better behind DirectSound.
 
 ---
 

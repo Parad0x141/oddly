@@ -436,6 +436,7 @@ void Movie::VUpdate_489EA0()
     }
 
     int fmv_num_read_frames = 0;
+    bool bSkipped = false;
 
     TempSurface tempSurface;
     Bitmap tmpBmp = {};
@@ -476,6 +477,7 @@ void Movie::VUpdate_489EA0()
             // TODO: Not complete
             if (Input_IsVKPressed_4EDD40(VK_ESCAPE) || Input_IsVKPressed_4EDD40(VK_RETURN))
             {
+                bSkipped = true;
                 break;
             }
         }
@@ -510,6 +512,37 @@ void Movie::VUpdate_489EA0()
 
     if (fmv_sound_entry.field_4_pDSoundBuffer)
     {
+#ifdef __EMSCRIPTEN__
+        // The voice plays the audio ring on a loop while the movie writes
+        // ahead of it, so at EOF the tail of the soundtrack is still queued:
+        // stopping right away cut it mid wave and clicked. Wait until the play
+        // position reaches the last chunk written. SDL_Delay becomes
+        // emscripten_sleep here (ASYNCIFY), and the audio callback, which is
+        // what moves the play position, runs while we wait. A skipped movie
+        // stops immediately as before.
+        if (bStartedPlayingSound && !bNoAudioOrAudioError && !bSkipped)
+        {
+            const s32 wrapFrames = fmv_sound_entry_size;
+            const s32 drainStart = SYS_GetTicks();
+            while ((signed int) (SYS_GetTicks() - drainStart) <= 500)
+            {
+                u32 readBytes = 0;
+                u32 writeBytes = 0;
+                fmv_sound_entry.field_4_pDSoundBuffer->GetCurrentPosition(&readBytes, &writeBytes);
+                const s32 playFrames = static_cast<s32>(readBytes / fmv_sound_entry.field_1D_blockAlign);
+                s32 remaining = (fmv_audio_sample_offset - playFrames) % wrapFrames;
+                if (remaining < 0)
+                {
+                    remaining += wrapFrames;
+                }
+                if (remaining == 0 || remaining > wrapFrames - 1024)
+                {
+                    break;
+                }
+                SDL_Delay(1);
+            }
+        }
+#endif
         fmv_sound_entry.field_4_pDSoundBuffer->Stop();
 
         GetSoundAPI().SND_Free(&fmv_sound_entry);
