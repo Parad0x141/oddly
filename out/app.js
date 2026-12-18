@@ -1111,13 +1111,18 @@
       var guardLog = [];
       window.__canvasGuardLog = guardLog;
       function enforce(reason) {
-        if (canvas.style.width !== '640px' || canvas.style.height !== '480px') {
-          var msg = reason + ': size was "' + canvas.style.width + ' x ' +
-                    canvas.style.height + '" -> reasserted 640x480';
-          guardLog.push(msg);
-          console.warn('[canvas-guard] ' + msg);
-          log('[canvas-guard] ' + msg);
+        // Only write when something actually moved the box: the check above
+        // was a log guard, and an unconditional set on every tick and every
+        // mutation is work the page does not need, plus a setter that fires
+        // the observer that calls it again.
+        if (canvas.style.width === '640px' && canvas.style.height === '480px') {
+          return;
         }
+        var msg = reason + ': size was "' + canvas.style.width + ' x ' +
+                  canvas.style.height + '" -> reasserted 640x480';
+        guardLog.push(msg);
+        console.warn('[canvas-guard] ' + msg);
+        log('[canvas-guard] ' + msg);
         canvas.style.setProperty('width', '640px', 'important');
         canvas.style.setProperty('height', '480px', 'important');
       }
