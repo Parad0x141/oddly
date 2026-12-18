@@ -15,13 +15,14 @@ Everything Oddly adds on the browser side: `out/` and `tools/`, 10 files, about 
 | 7 | `out/index.html` + `out/app.js` | Display filters (Native, Smooth, Scanlines, CRT) |
 | 8 | `out/run_local_server.py` | Static server with cache revalidation headers |
 | 9 | `out/index.html` + `out/index2.html` | One page per game: Abe's Oddysee, Abe's Exoddus |
+| 10 | `out/index.html` + `out/index2.html` | Wasm preload while the page still parses |
 
 ## 1 and 2: defending the canvas size
 
 The engine bug (see [EMSCRIPTEN.md](EMSCRIPTEN.md)) makes SDL write inline CSS `1px` on the canvas. Two loader layers keep the box at 640x480 whatever SDL does:
 
 * the stylesheet rule `width: 640px !important` beats any non important inline style;
-* the canvas guard reasserts `640px` and `480px` as inline `!important` on every style mutation, and logs each attempt as `[canvas-guard]` so a regression shows up in the console instead of silently shrinking the picture.
+* the canvas guard watches every style mutation and runs on a 500 ms tick, reasserting `640px` and `480px` as inline `!important` only when something actually moved the box, so a settled page performs no write at all; every real attempt is logged as `[canvas-guard]` so a regression shows up in the console instead of silently shrinking the picture.
 
 ## 3: save persistence
 
@@ -43,13 +44,13 @@ The loader creates the canvas context first with `preserveDrawingBuffer: true` a
 
 ## 5 and 6: game files in, once
 
-The game files arrive as a folder or as an original CD `.ISO` image. `out/iso.js` is a small ISO9660 + Joliet reader (standard library of the browser only) that extracts the game files (`.LVL`, `.DDV`, and `sounds.dat` for Abe's Exoddus) by 2048 byte sectors, never loading the image into memory. Whatever the source, the files are staged into MEMFS under lowercase names, and the engine folds every path it opens to lowercase on the way in (patch 8 in [RELIVE_PATCHES.md](RELIVE_PATCHES.md)), because MEMFS is case sensitive while the engine's own tables use uppercase. The download path stores them once in IndexedDB so a second visit starts instantly.
+The game files arrive as a folder or as an original CD `.ISO` image. `out/iso.js` is a small ISO9660 + Joliet reader (standard library of the browser only) that extracts the game files (`.LVL`, `.DDV`, and `sounds.dat` for Abe's Exoddus) by 2048 byte sectors, never loading the image into memory. Whatever the source, the files are staged into MEMFS under lowercase names, and the engine folds every path it opens to lowercase on the way in (patch 8 in [RELIVE_PATCHES.md](RELIVE_PATCHES.md)), because MEMFS is case sensitive while the engine's own tables use uppercase. The download reads each file into a single buffer: when the server announces a size, every chunk lands straight in it instead of being concatenated at the end, and that same buffer is stored in IndexedDB as it is, so the bytes are never copied a second time and a second visit starts instantly.
 
 `sounds.dat` travels with the rest because the audio engine opens it (`SsVabTransBody_4FC840`): without it the game boots but every note is muted, `sSoundDatIsNull` turns the sound calls into no ops.
 
 ## 7: display filters
 
-A second canvas on top of the game canvas renders the frame through a small fragment shader: Native (no WebGL at all), Smooth (bilinear), Scanlines and CRT (curvature, scanlines, vignette). The shaders are original code. The choice is kept in `localStorage`.
+A second canvas on top of the game canvas renders the frame through a small fragment shader: Native (no WebGL at all), Smooth (bilinear), Scanlines and CRT (curvature, scanlines, vignette). The shaders are original code. The choice is kept in `localStorage` and applied on the way in, so a reload comes back with the filter running instead of a button announcing one that is off. The uniform locations are looked up once when the program links instead of on every push, and the redraw is capped at one push every 13.8 ms: nothing tells the loader when the engine has presented a frame, so without the cap a 144 Hz display would push the same picture twice while a 60 Hz display loses nothing.
 
 ## 8: serving without stale pages
 
@@ -60,6 +61,10 @@ A second canvas on top of the game canvas renders the frame through a small frag
 `callMain` runs once per WebAssembly instance, so two games mean two pages: `out/index.html` (Abe's Oddysee) and `out/index2.html` (Abe's Exoddus). The pages are the same design, and each carries a link card to the other one. Before loading `app.js`, the page sets `window.ODDLY_GAME`, and one shared `app.js` is configured from it: the manifest to fetch (`manifest.json` / `manifest-ae.json`), the game folder to fall back to (`gamefiles/` / `gamefiles-ae/`), the expected file counts, and the engine start argument (`AO` / `AE`, which `Source/relive/Exe.cpp` dispatches on).
 
 Two things must never be shared between the pages, both scoped by the game id: the game files cache and the saves live in one IndexedDB database per game (`relive-gamefiles-ao` / `relive-gamefiles-ae`). One shared database would count a filename from the other game as cached, and restoring the saves of one game into the other would feed the engine foreign data.
+
+## 10: the module starts with the page
+
+`relive.wasm` weighs about 5 MB, and it used to be asked for only when `relive.js` ran at the end of the body, after `iso.js` and `app.js` had loaded and parsed, so the transfer started late. Both pages now carry `<link rel="preload" as="fetch" crossorigin href="./relive.wasm">` in the head: the request starts while the HTML is still parsing, and the engine's own fetch of the same URL joins the preload instead of opening a second one, so there is still exactly one request for the module. The `crossorigin` matches the mode of the fetch the engine makes, which is what lets the two meet.
 
 ---
 
