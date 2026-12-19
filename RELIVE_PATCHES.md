@@ -2,7 +2,7 @@
 
 Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing) engine.
 
-**Scope: 12 files, 413 lines added, 26 removed.** Eleven of them change upstream code, and the twelfth is a file of ours sitting beside them, `Source/relive/OddlyCheats.cpp`. Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
+**Scope: 13 files, 442 lines added, 26 removed.** Twelve of them change upstream code, and the thirteenth is a file of ours sitting beside them, `Source/relive/OddlyCheats.cpp`. Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
 
 ## The patches
 
@@ -22,6 +22,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 12 | `Source/AliveLibAO/Movie.cpp` | +8 / -0 | The FMV pacing wait yields to the browser |
 | 13 | `Source/AliveLibAO/Movie.cpp` | +33 / -0 | The end of a cutscene drains the queued audio |
 | 14 | `Source/relive/OddlyCheats.cpp` | +186 / -0 | The cheat flags, callable from the page |
+| 15 | `Source/AliveLibAO/MainMenu.cpp` | +29 / -0 | A movie played from the menu can end |
 
 ## 1: GLES2 context before window creation
 
@@ -128,6 +129,18 @@ Two of the six only flip on camera 1, exactly as the upstream callbacks demand, 
 The functions are exported through the link options in `Source/relive/CMakeLists.txt`, the only line upstream gains here, and the page reaches them with `cwrap`, which the build exported already.
 
 **Upstream:** no. This is a door for the page, and it changes no engine behaviour.
+
+## 15: a movie played from the menu can end
+
+The cheat menu plays a movie in a loop of its own, `while (sMovie_ref_count_9F309C)`, updating the movie object until it is done. It hung every single time: the video played fine, and the page froze the moment it ended or was skipped.
+
+The count of running movies is taken in the movie constructor and given back in its destructor, `Vdtor_475FB0`, and nowhere else. Playing a movie only marks it dead at the end. So the loop waited on a count that nothing but the destruction of the movie could lower, while the loop itself never destroys anything. The first pass plays the video, the passes after that find a dead movie they are not allowed to update, and the loop spins without ever handing the thread back. The game loop does not have the problem because it runs the pass that destroys dead objects, and that pass is exactly what is missing here.
+
+The patch adds that pass, taken from `Game.cpp`, plus a `SDL_Delay(1)` under `#ifdef __EMSCRIPTEN__` so a wait in the browser can never spin again. The destroy pass is a plain fix on any platform, so it is left unguarded.
+
+The same bug takes the menu down with it: the menu only reads its keys while the count is zero, and the count was stuck at one.
+
+**Upstream:** yes. Nothing here is browser specific. The loop cannot end on the desktop either, so the movie menu freezes there too.
 
 ---
 

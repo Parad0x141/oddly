@@ -1093,6 +1093,35 @@ void Menu::FMV_Select_Update_47E8D0()
                                 }
                             }
                         }
+
+                        // A finished movie only gives its count of running
+                        // movies back in its destructor, so a dead one has to
+                        // be destroyed here, the way the game loop does it.
+                        // Without this the count never falls back to zero and
+                        // the loop never ends: every movie played from this
+                        // menu freezes the page at the end.
+                        for (s32 i = 0; i < gBaseGameObject_list_9F2DF0->Size(); i++)
+                        {
+                            BaseGameObject* pObj = gBaseGameObject_list_9F2DF0->ItemAt(i);
+                            if (!pObj)
+                            {
+                                break;
+                            }
+
+                            if (pObj->field_6_flags.Get(BaseGameObject::eDead_Bit3) && pObj->field_C_refCount == 0)
+                            {
+                                i = gBaseGameObject_list_9F2DF0->RemoveAt(i);
+                                pObj->VDestructor(1);
+                            }
+                        }
+
+#ifdef __EMSCRIPTEN__
+                        // One thread in the browser: a waiting loop has to hand
+                        // the thread back or the audio callback never runs.
+                        // SDL_Delay becomes emscripten_sleep here (ASYNCIFY),
+                        // the yield patches 9, 10 and 12 rely on.
+                        SDL_Delay(1);
+#endif
                     }
 
                     stru_507C90.Free_41BEB0();
