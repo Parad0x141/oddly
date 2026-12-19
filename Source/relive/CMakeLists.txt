@@ -7,6 +7,7 @@ endif()
 if(EMSCRIPTEN)
   add_executable(relive
       Exe.cpp
+      OddlyCheats.cpp
       resource.h
       app.ico)
 else()
@@ -41,7 +42,7 @@ if (EMSCRIPTEN)
         "SHELL:-sASYNCIFY_STACK_SIZE=262144"
         "SHELL:-sFORCE_FILESYSTEM=1"
         "SHELL:-sEXPORTED_RUNTIME_METHODS=FS,callMain,ccall,cwrap"
-        "SHELL:-sEXPORTED_FUNCTIONS=_main"
+        "SHELL:-sEXPORTED_FUNCTIONS=_main,_Oddly_CheatCount,_Oddly_CheatIdAt,_Oddly_CheatGame,_Oddly_CheatAvailable,_Oddly_CheatActive,_Oddly_CheatToggle"
         "SHELL:-sINVOKE_RUN=0"
         "SHELL:-sALLOW_MEMORY_GROWTH=1"
         "SHELL:-sINITIAL_MEMORY=268435456"

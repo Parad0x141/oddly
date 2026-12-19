@@ -2,7 +2,7 @@
 
 Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing) engine.
 
-**Scope: 11 files, 226 lines added, 26 removed.** Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
+**Scope: 12 files, 413 lines added, 26 removed.** Eleven of them change upstream code, and the twelfth is a file of ours sitting beside them, `Source/relive/OddlyCheats.cpp`. Everything else in `Source/` is untouched upstream code. Each patch is guarded (`#ifdef __EMSCRIPTEN__` in C++, `if(EMSCRIPTEN)` in CMake) and sits at a single point of contact, so merging upstream stays straightforward.
 
 ## The patches
 
@@ -12,7 +12,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 2 | `Source/AliveLibCommon/Sys_common.hpp` | +13 / -0 | Error message box without SDL |
 | 3 | `Source/AliveLibCommon/W32CrashHandler.hpp` | +11 / -2 | Crash handler without backtrace |
 | 4 | `Source/AliveLibAE/WinMain.cpp` | +5 / -0 | Disable the gmock self tests |
-| 5 | `Source/relive/CMakeLists.txt` | +44 / -5 | Emscripten build target and link options |
+| 5 | `Source/relive/CMakeLists.txt` | +45 / -5 | Emscripten build target and link options |
 | 6 | `CMakeLists.txt` | +22 / -14 | Keep the API tooling out of the web build |
 | 7 | `3rdParty/EasyLogging++/EasyLogging/src/easylogging++.h` | +3 / -2 | Operating system detection in the logger |
 | 8 | `Source/AliveLibAE/Io.cpp` | +23 / -0 | Case insensitive file open |
@@ -21,6 +21,7 @@ Every change Oddly makes to the upstream [R.E.L.I.V.E.](https://github.com/Alive
 | 11 | `Source/AliveLibAE/Sound/SDLSoundSystem.cpp` | +29 / -3 | Stereo FMV voices interpolate instead of repeating samples |
 | 12 | `Source/AliveLibAO/Movie.cpp` | +8 / -0 | The FMV pacing wait yields to the browser |
 | 13 | `Source/AliveLibAO/Movie.cpp` | +33 / -0 | The end of a cutscene drains the queued audio |
+| 14 | `Source/relive/OddlyCheats.cpp` | +186 / -0 | The cheat flags, callable from the page |
 
 ## 1: GLES2 context before window creation
 
@@ -115,6 +116,18 @@ The Oddysee player writes each decoded audio chunk into a ring buffer that the F
 The patch waits before the stop. It reads the play position through `GetCurrentPosition`, compares it with the write offset, and yields with `SDL_Delay(1)` until the play position reaches the last chunk written. The wait plays exactly the queued tail, so the soundtrack finishes where the file finishes, and the audio callback that moves the play position runs because of the yield. A skipped cutscene sets a flag and keeps the old behaviour: on Escape the game has to resume at once, not after a fifth of a second. A 500 ms failsafe ends the wait if the play position never moves, with the tab in the background or the audio device gone, so a movie can never hang on the way out.
 
 **Upstream:** yes. The stop cuts real queued audio on any backend, the desktop only hides it better behind DirectSound.
+
+## 14: the cheat flags, callable from the page
+
+The retail games hide their cheats behind key sequences: hold Run and tap a string of buttons while the `CheatController` listens. That is the authentic way in and it is left exactly as it is. This patch adds a second door to the very same flags, so the page drawer can turn them on and off without replaying a code.
+
+`Source/relive/OddlyCheats.cpp` is a file of ours, not a change to upstream code. It reads and writes the six cheat flags the two games keep, and answers whether a toggle would do anything right now. Both games are linked into the one `relive.wasm`, with Abe's Oddysee in namespace `AO` and Abe's Exoddus at global scope, so every entry names the game it belongs to. The ids are the contract with `out/app.js` and they never move.
+
+Two of the six only flip on camera 1, exactly as the upstream callbacks demand, and the bridge reports that honestly: the page greys them out anywhere else instead of offering a click that would do nothing. A bad id answers as a plain zero.
+
+The functions are exported through the link options in `Source/relive/CMakeLists.txt`, the only line upstream gains here, and the page reaches them with `cwrap`, which the build exported already.
+
+**Upstream:** no. This is a door for the page, and it changes no engine behaviour.
 
 ---
 
