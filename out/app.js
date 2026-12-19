@@ -19,7 +19,16 @@
         db: 'relive-gamefiles-ao',
         levels: 14,
         cutscenes: 111,
-        startArgs: ['AO']
+        startArgs: ['AO'],
+        // The cheat ids come from Source/relive/OddlyCheats.cpp. The labels
+        // live here, where every other word the player reads lives.
+        cheatGame: 0,
+        cheatLabels: {
+          1: 'Fart gas',
+          2: 'Voice locks',
+          3: 'Movie select',
+          4: 'Level select'
+        }
       },
       ae: {
         label: "Abe's Exoddus",
@@ -28,7 +37,12 @@
         db: 'relive-gamefiles-ae',
         levels: 11,
         cutscenes: 139,
-        startArgs: ['AE']
+        startArgs: ['AE'],
+        cheatGame: 1,
+        cheatLabels: {
+          5: 'Movie select',
+          6: 'Level select'
+        }
       }
     };
     var CFG = GAME_CFG[GAME];
@@ -81,6 +95,7 @@
     function openDrawer() {
       drawerEl.classList.add('open');
       drawerScrim.hidden = false;
+      refreshCheats();
     }
 
     function closeDrawer() {
@@ -446,6 +461,7 @@
       onRuntimeInitialized: function () {
         setStatus('Runtime ready. Choose a source of game files.', '');
         updateFetchBtn();
+        renderCheats();
       }
     };
 
@@ -456,6 +472,85 @@
     btnClear.disabled = true;
 
     updateConsoleBtn();
+
+    // ============================================================
+    //  cheats: the drawer turns the original cheat flags on and off
+    //  without replaying a key sequence. The engine bridge in
+    //  Source/relive/OddlyCheats.cpp owns the ids and the flags, this
+    //  side only draws the buttons and shows what the engine says.
+    // ============================================================
+    var cheatsHost = document.querySelector('.cheats');
+    var cheatsRow = document.getElementById('cheats');
+    var cheatApi = null;
+
+    function cheatApiGet() {
+      if (!cheatApi && Module && Module.cwrap) {
+        cheatApi = {
+          count: Module.cwrap('Oddly_CheatCount', 'number', []),
+          idAt: Module.cwrap('Oddly_CheatIdAt', 'number', ['number']),
+          game: Module.cwrap('Oddly_CheatGame', 'number', ['number']),
+          available: Module.cwrap('Oddly_CheatAvailable', 'number', ['number']),
+          active: Module.cwrap('Oddly_CheatActive', 'number', ['number']),
+          toggle: Module.cwrap('Oddly_CheatToggle', 'number', ['number'])
+        };
+      }
+      return cheatApi;
+    }
+
+    function refreshCheats() {
+      var api = cheatApiGet();
+      if (!api || !cheatsHost || !cheatsHost.open) return;
+      var buttons = cheatsRow.getElementsByTagName('button');
+      for (var i = 0; i < buttons.length; i++) {
+        var id = parseInt(buttons[i].getAttribute('data-cheat'), 10);
+        // Everything stays grey until the game is running, and after that a
+        // cheat the engine would refuse stays grey too, so no button ever
+        // promises a click that would do nothing.
+        buttons[i].disabled = !started || api.available(id) === 0;
+        if (api.active(id)) {
+          buttons[i].classList.add('on');
+        } else {
+          buttons[i].classList.remove('on');
+        }
+      }
+    }
+
+    function onCheatClick(e) {
+      var api = cheatApiGet();
+      if (!api) return;
+      api.toggle(parseInt(e.currentTarget.getAttribute('data-cheat'), 10));
+      refreshCheats();
+    }
+
+    // The list comes from the engine, so the page cannot show a cheat the
+    // build does not have. The labels are ours, keyed by the same ids. The
+    // block itself stays folded until the player asks for it.
+    function renderCheats() {
+      var api = cheatApiGet();
+      if (!api || cheatsRow.childNodes.length) return;
+      for (var i = 0; i < api.count(); i++) {
+        var id = api.idAt(i);
+        if (api.game(id) !== CFG.cheatGame) continue;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('data-cheat', String(id));
+        btn.textContent = CFG.cheatLabels[id] || ('Cheat ' + id);
+        btn.addEventListener('click', onCheatClick);
+        cheatsRow.appendChild(btn);
+      }
+      cheatsHost.hidden = false;
+    }
+
+    cheatsHost.addEventListener('toggle', function () {
+      if (cheatsHost.open) refreshCheats();
+    });
+
+    // The menu cheats only work on the camera the engine expects, and that
+    // moves while the game runs, so the buttons are read again on a slow
+    // tick, and only while the drawer is open on the cheats.
+    setInterval(function () {
+      if (drawerOpen() && cheatsHost.open) refreshCheats();
+    }, 1000);
 
     // ============================================================
     //  IndexedDB cache  (the "disk cache": survives reloads, so the

@@ -301,6 +301,23 @@
     border-top: 1px solid var(--stroke);
     flex-direction: column; align-items: stretch; flex-wrap: nowrap;
   }
+  .cheats {
+    border: 1px solid var(--stroke); border-radius: 12px; padding: 11px 13px;
+    background: rgba(255, 255, 255, .02);
+  }
+  .cheats summary {
+    cursor: pointer; list-style: none;
+    font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted); display: flex; align-items: center; gap: 10px;
+  }
+  .cheats summary::-webkit-details-marker { display: none; }
+  .cheats summary::after {
+    content: "▾"; margin-left: auto; color: var(--amber); font-size: 12px;
+    transition: transform .18s ease;
+  }
+  .cheats[open] summary::after { transform: rotate(180deg); }
+  .cheats .row { margin-top: 11px; }
+  .cheats .hint { margin-top: 9px; }
 
 </style>
 </head>
@@ -411,6 +428,13 @@
     </div>
 
     <div id="status">Waiting for the game files…</div>
+
+    <details class="cheats" hidden>
+      <summary>Cheats</summary>
+      <div class="row" id="cheats"></div>
+      <p class="hint">Movie select and Level select only take effect on the
+        main menu, so they stay greyed anywhere else.</p>
+    </details>
 
     <div class="drawer-tools">
       <button id="btnConsole" type="button">🖥 Console</button>

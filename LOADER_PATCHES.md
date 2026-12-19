@@ -17,6 +17,7 @@ Everything Oddly adds on the browser side: `out/` and `tools/`, 10 files, about 
 | 9 | `out/index.html` + `out/index2.html` | One page per game: Abe's Oddysee, Abe's Exoddus |
 | 10 | `out/index.html` + `out/index2.html` | Wasm preload while the page still parses |
 | 11 | `out/app.js` | The download button is only offered when the server has the files |
+| 12 | `out/index.html` + `out/index2.html` + `out/app.js` | A folded Cheats panel in the drawer |
 
 ## 1 and 2: defending the canvas size
 
@@ -72,6 +73,14 @@ Two things must never be shared between the pages, both scoped by the game id: t
 The manifest is a list of what the game needs, not a proof that the server has it: it travels in the release whether the game files do or not. The button used to be offered as soon as the manifest was read, so a page deployed over empty game folders offered a download it could not serve, and the click failed halfway through on the first missing file.
 
 Now the loader asks the server first. Three files, spread across the list, are asked for with `HEAD`, which moves no payload at all: a host that refuses `HEAD` is asked for the first byte of the file instead. All three must answer, so a folder that is only partly filled does not pass either, since the download would stop on the missing one anyway. The button stays grey until the answer is in, and the answer is kept for the life of the page, as the content of the server does not change under it. Without the files, or without the manifest at all, the button stays grey and the message points at picking a folder or a CD image instead.
+
+## 12: the cheats, folded away in the drawer
+
+The original games hide their cheats behind key sequences, and Oddly keeps that way in untouched. For the players who would rather not learn them, the drawer grows one more block, `Cheats`, folded shut the way the controls reference under the game is. Unfolding it lists the cheats of the game that page runs, and each one is a button that toggles the flag in the engine.
+
+The list itself comes from the engine, through the bridge documented in `RELIVE_PATCHES.md`, so the page can never show a cheat the build does not have. The words are ours, keyed by the ids the engine reports, and they live with every other word the player reads.
+
+Nothing is offered that would do nothing. Before the game is running every button is grey, and after that the two cheats that only flip on the main menu camera stay grey anywhere else. The state is read again on a slow tick while the panel is open, because the camera moves under it.
 
 ---
 
